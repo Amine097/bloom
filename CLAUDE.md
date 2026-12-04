@@ -181,8 +181,9 @@ The updater signing key is in `~/.tauri/bloom.key` (never commit it) and in the 
   addresses, username, no password, the Jellyfin token, the Jellyseerr cookie (Jellyseerr signs her in with
   her Jellyfin account). Pure logic in `media-core.js`, requests in `media.js`.
 - Assistants: ChatGPT first, through Codex (OpenAI's CLI, her ChatGPT account; `codex` in the code);
-  Claude Code answers instead when Codex fails, while its usage limit lasts, when it is not set up, or
-  when a PDF has no text to put in the prompt (Codex cannot see pages)
+  Claude Code answers instead when Codex fails, while its usage limit lasts, or when it is not
+  set up. Claude goes first, with ChatGPT behind it, "With schemas" and for a PDF without text (Codex
+  cannot see pages)
   (`ui/js/assistant-core.js`, `ask` in `assistant.js`). Generated fiches are always written by Claude.
   Texts in the Notebook, Planner and Movies say "Bloom", as either may be at work. The native shell has
   the same commands for both (`ask_*`, `*_status`, `*_install`, `*_login`, ...).

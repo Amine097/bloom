@@ -1,6 +1,6 @@
 // Asks the assistant on this Mac, with her own account: ChatGPT (OpenAI's `codex` CLI) or Claude Code
 // (the `claude` CLI). Only one ready → that one; both → ChatGPT, and Claude when it fails or while its
-// usage limit lasts (see assistant-core.js). Also sets them up: status, install, sign-in. In the app the
+// usage limit lasts (see assistant-core.js). What has to be seen (figures, scans) goes to Claude first. Also sets them up: status, install, sign-in. In the app the
 // native shell runs the CLIs; in the browser preview, scripts/preview.mjs answers the status and
 // the questions, and setting up is app-only.
 import { pdfBlob } from "./files.js";
@@ -110,22 +110,25 @@ async function ask(pdfId, prompt, schemas = false) {
   // the PDF's text goes in the prompt, so the assistant need not read the PDF first (with schemas
   // it still looks at every page, for the figures)
   if (pdfId) prompt = inlinePdfText(prompt, await pdfText(pdfId), { schemas });
-  // a PDF without text (scanned pages) has to be seen: Claude can, Codex in its sandbox cannot
-  if (pdfId && !prompt.includes(INLINED) && isReady(status?.claude)) who = "claude";
+  // figures ("With schemas") and PDFs without text (scanned pages) have to be seen: Claude can, Codex
+  // in its sandbox cannot
+  if (pdfId && (schemas || !prompt.includes(INLINED)) && isReady(status?.claude)) who = "claude";
   const run = name => runOn(name, pdfId, adaptPrompt(prompt, name, Boolean(pdfId), { schemas }), schemas)
     .then(text => checkAnswer(text, name));
   try {
     return await run(who);
   } catch (e) {
-    if (who !== "codex") throw e;
     // ChatGPT's limit is reached: remember it, so the next requests go straight to Claude
     const limit = isUsageLimit(e?.message);
-    if (limit) limitedUntil = limitResetsAt(e.message, new Date());
-    // whatever went wrong, Claude answers instead when it is ready (or when that is not known)
-    if (status && !isReady(status.claude)) throw e;
+    if (who === "codex" && limit) limitedUntil = limitResetsAt(e.message, new Date());
+    // whatever went wrong, the other one answers instead when it is ready (Claude also when that is
+    // not known), unless it is ChatGPT and its limit is not over
+    const other = who === "codex" ? "claude" : "codex";
+    if (status ? !isReady(status[other]) : other === "codex") throw e;
+    if (other === "codex" && limitedUntil > Date.now()) throw e;
     console.warn(e);
-    if (status) toast(limit ? `${NAMES.codex} has reached its limit: using ${NAMES.claude} for now` : `${NAMES.codex} could not answer: asking ${NAMES.claude}`);
-    return await run("claude");
+    if (status) toast(limit ? `${NAMES[who]} has reached its limit: using ${NAMES[other]} for now` : `${NAMES[who]} could not answer: asking ${NAMES[other]}`);
+    return await run(other);
   }
 }
 

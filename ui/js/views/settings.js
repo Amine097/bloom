@@ -25,10 +25,10 @@ const POLL_FOR_MS = 5 * 60_000;
 const COPY = {
   claude: {
     title: "Claude · backup",
-    setup: "Claude writes your fiches, and takes over when ChatGPT cannot answer or has reached its usage limit. It needs a small helper from Anthropic, installed once.",
+    setup: "Claude writes your fiches and reads the figures (\"With schemas\"), and takes over when ChatGPT cannot answer or has reached its usage limit. It needs a small helper from Anthropic, installed once.",
     signin: "Bloom uses Claude with your own Claude account. Sign in once and it stays signed in.",
     browser: "Your browser has opened. Sign in to Claude there, then come back here.",
-    ready: "Claude writes your fiches, and takes over when ChatGPT cannot answer or has reached its usage limit, with your own Claude account.",
+    ready: "Claude writes your fiches and reads the figures (\"With schemas\"), and takes over when ChatGPT cannot answer or has reached its usage limit, with your own Claude account.",
   },
   codex: {
     title: "ChatGPT",
