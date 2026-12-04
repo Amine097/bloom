@@ -630,7 +630,11 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 700; colo
 .pv.notes-open .pv-notes { display: flex; }
 .pv-nhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .pv-saved { font-size: 12px; color: var(--muted); }
+.pv-edit { display: flex; flex-direction: column; gap: 8px; flex: none; }
 .pv-notes textarea { min-height: 150px; line-height: 1.45; background: var(--surface-2); border-color: transparent; }
+.pv-notes textarea:not(:only-child) { min-height: 96px; }
+.pv-add { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; flex: none; padding: 5px 11px; border-radius: 99px; font-size: 13px; font-weight: 700; color: var(--accent-ink); background: var(--accent-soft); }
+.pv-add:hover { filter: brightness(.96); }
 .pv-hint { font-size: 12px; color: var(--muted); margin-top: -4px; }
 .pv-lh { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-top: 8px; }
 .pv-list { display: flex; flex-direction: column; gap: 4px; }

@@ -5,6 +5,7 @@ import { seedData } from "./seed.js";
 import { migrateQuiz } from "./notebook-core.js";
 import { migrateBank } from "./quiz-core.js";
 import { emptyPicks } from "./picks-core.js";
+import { migrateNotes } from "./slidenotes-core.js";
 
 const KEY = "bloom_data";
 const tauri = window.__TAURI__;
@@ -64,7 +65,10 @@ function migrate(data) {
   // ui/js/picks-core.js). D.settings.media, the connection to her Jellyfin, is read with defaults.
   if (!data.mediaPicks || typeof data.mediaPicks !== "object") data.mediaPicks = emptyPicks();
   for (const k of ["items", "shown", "dismissed"]) if (!Array.isArray(data.mediaPicks[k])) data.mediaPicks[k] = [];
-  data.version = 9;
+  // v10: a slide can carry several notes: D.slideNotes[src][page] is a list, [{ text, at }, …]. The
+  // note a slide already had becomes the first of its list.
+  migrateNotes(data.slideNotes);
+  data.version = 10;
   return data;
 }
 

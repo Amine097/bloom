@@ -26,14 +26,21 @@ const marks = {
 
 test("notesPages lists her notes and marks page by page, in page order", () => {
   assert.deepEqual(notesPages(notes, marks), [
-    { page: 2, note: notes[2].text, highlights: ["shock delivered within 10 s"], texts: [], drawn: false },
-    { page: 4, note: "", highlights: [], texts: [], drawn: true },
-    { page: 6, note: "", highlights: [null], texts: ["no leads in the heart!"], drawn: true },
-    { page: 7, note: "Correction: 35% not 30%\n\nsee guideline", highlights: [], texts: [], drawn: false },
+    { page: 2, notes: [notes[2].text], highlights: ["shock delivered within 10 s"], texts: [], drawn: false },
+    { page: 4, notes: [], highlights: [], texts: [], drawn: true },
+    { page: 6, notes: [], highlights: [null], texts: ["no leads in the heart!"], drawn: true },
+    { page: 7, notes: ["Correction: 35% not 30%\n\nsee guideline"], highlights: [], texts: [], drawn: false },
   ]);
   assert.deepEqual(notesPages(notes, marks, { from: 3, to: 6 }).map(p => p.page), [4, 6]);
   assert.deepEqual(notesPages(undefined, undefined), []);
   assert.deepEqual(notesPages({ x: { text: "a" }, 0: { text: "b" } }, null), []);
+});
+
+test("several notes on one slide are all given and counted", () => {
+  const two = { 3: [{ text: "first", at: "" }, { text: " ", at: "" }, { text: "second", at: "" }] };
+  assert.deepEqual(notesPages(two, null)[0].notes, ["first", "second"]);
+  assert.equal(notesStats({ a: two }, {}, ["a"]).notes, 2);
+  assert.match(myNotesBlock(notesPages(two, null)), /Page 3:\n- Her note: first\n- Her note: second\n/);
 });
 
 test("notesStats and notesSummary count what she wrote on the chosen sources", () => {
@@ -67,7 +74,7 @@ test("myNotesBlock keeps her text from breaking the prompt and stays bounded", (
   assert.equal(b.split("</her-notes>").length, 2);
   const long = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [i + 1, { text: "x".repeat(NOTE_MAX + 50) }]));
   const pages = notesPages(long, {});
-  assert.ok(pages[0].note.length <= NOTE_MAX && pages[0].note.endsWith("…"));
+  assert.ok(pages[0].notes[0].length <= NOTE_MAX && pages[0].notes[0].endsWith("…"));
   const big = myNotesBlock(pages);
   const list = big.slice(big.indexOf("<her-notes>"), big.indexOf("</her-notes>"));
   assert.ok(list.length < NOTES_MAX + 200, `list is ${list.length} characters`);

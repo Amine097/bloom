@@ -1,33 +1,42 @@
-// Her notes per slide, kept in D.slideNotes (v7, see migrate in store.js):
-//   { [src]: { [page]: { text, at: "YYYY-MM-DD" } } }
+// Her notes per slide, kept in D.slideNotes (v7, several per slide since v10, see migrate in store.js):
+//   { [src]: { [page]: [{ text, at: "YYYY-MM-DD" }, …] } }
 // `src` is the quiz source of the PDF (a lecture id, or "fiche:<id>" for an uploaded fiche; see
 // sources.js), `page` the PDF page, from 1. Pure functions: the PDF viewer (viewer.js) and the
-// views call them with D.slideNotes. Notes are only stored and shown; nothing else reads them.
+// views call them with D.slideNotes. Also read by the export (pdf-export.js) and "Use my notes" (mynotes-core.js).
 
 /** The notes of one PDF, `{}` when it has none. */
 export const notesOf = (all, src) => (all && src && all[src]) || {};
 
-/** The note of a page, "" when there is none. */
-export const noteText = (all, src, page) => notesOf(all, src)[page]?.text ?? "";
+/** The notes of a page's entry as a list; an entry from before v10 is a single note. */
+export const noteItems = entry => (Array.isArray(entry) ? entry : [entry]).filter(n => n && typeof n === "object");
 
-/** How many slides of a PDF carry a note. */
-export const noteCount = (all, src) => Object.keys(notesOf(all, src)).length;
+/** The notes of a page, [] when there are none: [{ text, at }]. */
+export const notesAt = (all, src, page) => noteItems(notesOf(all, src)[page]);
+
+/** How many notes a PDF carries, over all its slides. */
+export const noteCount = (all, src) => Object.values(notesOf(all, src)).reduce((n, e) => n + noteItems(e).length, 0);
+
+/** v10: the single note of each slide becomes a list of one. Lists are left as they are. */
+export function migrateNotes(all) {
+  for (const pages of Object.values(all))
+    for (const [page, entry] of Object.entries(pages || {})) if (!Array.isArray(entry)) pages[page] = noteItems(entry);
+}
 
 /**
- * Writes the note of a page into `all` (D.slideNotes). A text with nothing but spaces removes the
- * note, and a PDF left without notes loses its entry. Returns whether anything changed.
+ * Writes the notes of a page into `all` (D.slideNotes): `texts`, in order, replace those it had. A
+ * text with nothing but spaces is dropped, a note whose text did not change keeps its date, and a
+ * page or PDF left without notes loses its entry. Returns whether anything changed.
  */
-export function setNote(all, src, page, text, day) {
+export function setNotes(all, src, page, texts, day) {
   const key = String(page);
-  const had = all[src]?.[key];
-  if (!String(text ?? "").trim()) {
-    if (!had) return false;
+  const had = notesAt(all, src, key);
+  const now = texts.filter(t => String(t ?? "").trim()).map(text => ({ text, at: had.find(n => n.text === text)?.at ?? day }));
+  if (now.length === had.length && now.every((n, i) => n.text === had[i].text)) return false;
+  if (now.length) (all[src] ??= {})[key] = now;
+  else {
     delete all[src][key];
     if (!Object.keys(all[src]).length) delete all[src];
-    return true;
   }
-  if (had?.text === text) return false;
-  (all[src] ??= {})[key] = { text, at: day };
   return true;
 }
 
@@ -37,10 +46,10 @@ export function firstLine(text, max = 70) {
   return line.length > max ? line.slice(0, max - 1).trimEnd() + "…" : line;
 }
 
-/** The notes of one PDF as a list in page order: [{ page, first, at }]. */
+/** The notes of one PDF as a list in page order, one entry per note: [{ page, first, at }]. */
 export const noteList = (all, src) =>
   Object.entries(notesOf(all, src))
-    .map(([page, n]) => ({ page: Number(page), first: firstLine(n.text), at: n.at }))
+    .flatMap(([page, e]) => noteItems(e).map(n => ({ page: Number(page), first: firstLine(n.text), at: n.at })))
     .filter(n => n.page > 0)
     .sort((a, b) => a.page - b.page);
 

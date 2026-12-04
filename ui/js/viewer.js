@@ -8,7 +8,7 @@ import { today } from "./dates.js";
 import { esc, icon, app } from "./ui.js";
 import { urlBytes, releaseUrl } from "./files.js";
 import { isFicheSrc } from "./sources.js";
-import { noteText, noteList, setNote, mostVisible, clampPage } from "./slidenotes-core.js";
+import { notesAt, noteList, setNotes, mostVisible, clampPage } from "./slidenotes-core.js";
 import { inkBar, inkSetup, inkPages, inkRepaint, inkClose } from "./viewer-marks.js";
 
 const PX = 96 / 72;           // CSS pixels per PDF point at 100 %
@@ -60,8 +60,9 @@ export function show(host, { title, url, page = null, notes = null }) {
         <div class="pv-scroll" tabindex="-1"><div class="pv-pages"><p class="pv-wait">Opening the PDF…</p></div></div>
         ${v.src ? `<aside class="pv-notes" aria-label="Notes">
           <div class="pv-nhead"><b>${isFicheSrc(v.src) ? "Page" : "Slide"} <span data-pv="np">${v.cur}</span></b><span class="pv-saved" data-pv="saved"></span></div>
-          <textarea data-pv="note" rows="7" placeholder="A note on this ${isFicheSrc(v.src) ? "page" : "slide"}…" aria-label="Note on this page"></textarea>
-          <p class="pv-hint">Saved as you type. Clear the text to delete the note.</p>
+          <div class="pv-edit" data-pv="edit"></div>
+          <button type="button" class="pv-add" data-pv="addnote">${icon("plus", 15)} Add another note</button>
+          <p class="pv-hint">Saved as you type. Clear the text to delete a note.</p>
           <h3 class="pv-lh">All notes</h3>
           <div class="pv-list" data-pv="list"></div>
         </aside>` : ""}
@@ -71,7 +72,7 @@ export function show(host, { title, url, page = null, notes = null }) {
   v.scroll = host.querySelector(".pv-scroll");
   v.pagesEl = host.querySelector(".pv-pages");
   v.input = host.querySelector('[data-pv="page"]');
-  v.note = host.querySelector('[data-pv="note"]');
+  v.edit = host.querySelector('[data-pv="edit"]'); // the notes of the slide on screen, one textarea each
   wire(v);
   inkSetup(v);
   v.scroll.focus({ preventScroll: true });
@@ -329,7 +330,7 @@ function wire(v) {
     const jump = e.target.closest("[data-jump]");
     if (jump) { go(v, Number(jump.dataset.jump)); return; }
     const act = e.target.closest("[data-pv]")?.dataset.pv;
-    if (!v.pages.length && act !== "notes") return;
+    if (!v.pages.length && act !== "notes" && act !== "addnote") return;
     if (act === "prev") go(v, v.cur - 1);
     else if (act === "next") go(v, v.cur + 1);
     else if (act === "in") zoomStep(v, 1);
@@ -339,29 +340,48 @@ function wire(v) {
       notesOpen = !notesOpen;
       v.root.classList.toggle("notes-open", notesOpen);
       e.target.closest("[data-pv]").setAttribute("aria-pressed", notesOpen);
-      if (notesOpen) v.note.focus();
+      if (notesOpen) v.edit.querySelector("textarea").focus();
     }
+    else if (act === "addnote") (boxes(v).find(b => !b.value.trim()) || addBox(v, "")).focus();
   });
   v.input.addEventListener("change", () => go(v, clampPage(v.input.value, v.pages.length, v.cur)));
   v.input.addEventListener("focus", () => v.input.select());
   v.input.addEventListener("blur", () => { v.input.value = v.cur; });
-  v.note?.addEventListener("input", () => typed(v));
+  v.edit?.addEventListener("input", () => typed(v));
 }
 
 // ---- notes
 
 const all = () => (D.slideNotes ??= {});
 
+const boxes = v => [...v.edit.querySelectorAll("textarea")];
+
+/** One more note to write on the slide on screen. */
+function addBox(v, text) {
+  const box = document.createElement("textarea");
+  const what = isFicheSrc(v.src) ? "page" : "slide";
+  box.placeholder = v.edit.children.length ? `Another note on this ${what}…` : `A note on this ${what}…`;
+  box.setAttribute("aria-label", `Note ${v.edit.children.length + 1} on this ${what}`);
+  box.value = text;
+  v.edit.append(box);
+  return box;
+}
+
 function showNote(v) {
+  const typing = v.edit.contains(document.activeElement);
   v.notePage = v.cur;
-  v.note.value = noteText(all(), v.src, v.cur);
+  v.edit.replaceChildren();
+  const notes = notesAt(all(), v.src, v.cur);
+  for (const n of notes) addBox(v, n.text);
+  if (!notes.length) addBox(v, "");
+  if (typing) v.edit.firstChild.focus({ preventScroll: true });
   v.host.querySelector('[data-pv="np"]').textContent = v.cur;
   v.host.querySelector('[data-pv="saved"]').textContent = "";
   for (const b of v.host.querySelectorAll("[data-jump]")) b.classList.toggle("on", Number(b.dataset.jump) === v.cur);
 }
 
 function typed(v) {
-  if (!setNote(all(), v.src, v.notePage, v.note.value, today())) return;
+  if (!setNotes(all(), v.src, v.notePage, boxes(v).map(b => b.value), today())) return;
   v.changed = true;
   marks(v);
   drawList(v);
@@ -393,6 +413,6 @@ function marks(v) {
 }
 function dot(v) {
   const d = v.host.querySelector(".pv-dot");
-  if (d) d.hidden = !(v.src && noteText(all(), v.src, v.cur));
+  if (d) d.hidden = !(v.src && notesAt(all(), v.src, v.cur).length);
 }
 

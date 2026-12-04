@@ -29,7 +29,7 @@ export function recallBadge(r) {
   return `<span class="badge ${cls}" ${why ? `title="${why}"` : ""}>${icon("clock", 13)} Recall ${r.n} · ${relDay(r.due, now)}${r.adapted ? " · exam" : ""}</span>`;
 }
 
-/** "3 notes" beside a lecture's PDF: the slides she wrote a note on, in the PDF viewer. */
+/** "3 notes" beside a lecture's PDF: the notes she wrote on its slides, in the PDF viewer. */
 function slideNotes(id) {
   const n = noteCount(D.slideNotes, id);
   return n ? `<button class="pdf-notes" data-act="openPdf" data-id="${id}" title="Open the PDF with your notes">${n} note${n > 1 ? "s" : ""}</button>` : "";

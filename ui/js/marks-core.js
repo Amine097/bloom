@@ -337,9 +337,11 @@ export function placeRuns(x, y, rotate, runs, widthOf) {
  * The rectangle [x1, y1, x2, y2] (PDF user space) of a sticky note at the top-right corner of a page
  * as shown, `size` points wide.
  */
-export function noteIconRect(box, rotate = 0, size = 22) {
+export function noteIconRect(box, rotate = 0, size = 22, nth = 0) {
   const { w, h } = shownSize(box, rotate);
-  const fx = 1 - (size + 10) / w, fy = 10 / h;
+  // the notes of one page go down its right edge, then in a new column to the left
+  const step = size + 6, rows = Math.max(1, Math.floor((h - 20 + 6) / step));
+  const fx = 1 - (size + 10 + Math.floor(nth / rows) * step) / w, fy = (10 + (nth % rows) * step) / h;
   const [ax, ay] = pdfPoint(fx, fy, box, rotate), [bx, by] = pdfPoint(fx + size / w, fy + size / h, box, rotate);
   return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)].map(n => Math.round(n * 100) / 100);
 }

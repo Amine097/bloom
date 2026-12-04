@@ -2,7 +2,7 @@
 // writes quiz questions or flashcards. Pure, covered by tests/mynotes.test.mjs.
 //
 // What is read (never changed here):
-// - her notes per slide, D.slideNotes[src][page] = { text, at } (slidenotes-core.js);
+// - her notes per slide, D.slideNotes[src][page] = [{ text, at }, …] (slidenotes-core.js);
 // - her marks, D.pdfMarks[src][page] = [mark] (marks-core.js): highlights, pen strokes, text boxes.
 //   A highlight made since "Use my notes" exists also keeps the words she selected, `text` (a
 //   string, written by viewer-marks.js when she highlights); older highlights have only their
@@ -11,6 +11,8 @@
 //
 // The choice is D.settings.useNotes (absent = off, so no migration). When it is off, or the source
 // has nothing, the prompts are exactly what they were without it.
+
+import { noteItems } from "./slidenotes-core.js";
 
 /** Most characters of the list of her notes in a prompt; what does not fit is left out politely. */
 export const NOTES_MAX = 12_000;
@@ -33,8 +35,8 @@ const pageNumbers = (...objs) => [...new Set(objs.flatMap(o => Object.keys(o || 
   .map(Number).filter(n => Number.isInteger(n) && n > 0).sort((a, b) => a - b);
 
 /**
- * Her notes and marks on one PDF, page by page, in page order: [{ page, note, highlights, texts,
- * drawn }] where `note` is her slide note ("" when none), `highlights` the passages she highlighted
+ * Her notes and marks on one PDF, page by page, in page order: [{ page, notes, highlights, texts,
+ * drawn }] where `notes` are the texts of her slide notes, `highlights` the passages she highlighted
  * (a string, or null for an older highlight whose words were not kept), `texts` her text boxes and
  * `drawn` whether she drew with the pen. Pages with nothing are left out. `notes` and `marks` are
  * the source's entries of D.slideNotes and D.pdfMarks; `from`/`to` keep only those pages.
@@ -43,12 +45,12 @@ export function notesPages(notes, marks, { from = 1, to = Infinity } = {}) {
   const out = [];
   for (const page of pageNumbers(notes, marks)) {
     if (page < from || page > to) continue;
-    const note = tidy(notes?.[page]?.text, NOTE_MAX);
+    const own = noteItems(notes?.[page]).map(n => tidy(n.text, NOTE_MAX)).filter(Boolean);
     const list = Array.isArray(marks?.[page]) ? marks[page].filter(m => m && typeof m === "object") : [];
     const highlights = list.filter(m => m.kind === "highlight").map(m => tidy(m.text, HIGHLIGHT_MAX, true) || null);
     const texts = list.filter(m => m.kind === "text").map(m => tidy(m.text, TEXTBOX_MAX)).filter(Boolean);
     const drawn = list.some(m => m.kind === "pen");
-    if (note || highlights.length || texts.length || drawn) out.push({ page, note, highlights, texts, drawn });
+    if (own.length || highlights.length || texts.length || drawn) out.push({ page, notes: own, highlights, texts, drawn });
   }
   return out;
 }
@@ -58,7 +60,7 @@ export function notesStats(allNotes, allMarks, srcs) {
   const s = { notes: 0, highlights: 0, texts: 0, drawings: 0 };
   for (const src of new Set(srcs || [])) {
     for (const p of notesPages(allNotes?.[src], allMarks?.[src])) {
-      s.notes += p.note ? 1 : 0;
+      s.notes += p.notes.length;
       s.highlights += p.highlights.length;
       s.texts += p.texts.length;
       s.drawings += p.drawn ? 1 : 0;
@@ -82,7 +84,7 @@ export function notesSummary(s) {
 function pageText(p) {
   const lines = [`Page ${p.page}:`];
   const indent = s => s.replace(/\n/g, "\n    ");
-  if (p.note) lines.push(`- Her note: ${indent(p.note)}`);
+  for (const n of p.notes) lines.push(`- Her note: ${indent(n)}`);
   for (const h of p.highlights) lines.push(h ? `- She highlighted: "${h}"` : `- She highlighted a passage on page ${p.page} (its words were not kept).`);
   for (const t of p.texts) lines.push(`- She wrote on the slide: ${indent(t)}`);
   if (p.drawn && lines.length === 1) lines.push("- She drew on this page.");

@@ -10,7 +10,7 @@ import { D } from "./store.js";
 import { openModal, toast, esc } from "./ui.js";
 import { pdfBlob } from "./files.js";
 import { isFicheSrc, srcFiche } from "./sources.js";
-import { notesOf, noteCount } from "./slidenotes-core.js";
+import { notesOf, noteItems, noteCount } from "./slidenotes-core.js";
 import * as M from "./marks-core.js";
 
 const tauri = window.__TAURI__;
@@ -93,8 +93,8 @@ export async function annotatedPdf(bytes, src) {
   const pages = doc.getPages();
   const marks = Object.entries(M.marksOf(D.pdfMarks, src)).filter(([k, list]) => list?.length && pages[Number(k) - 1]);
   const notes = Object.entries(notesOf(D.slideNotes, src))
-    .map(([k, n]) => ({ page: Number(k), text: String(n?.text ?? "").trim() }))
-    .filter(n => n.page > 0 && n.text).sort((a, b) => a.page - b.page);
+    .flatMap(([k, e]) => noteItems(e).map(n => String(n.text ?? "").trim()).filter(Boolean).map((text, nth) => ({ page: Number(k), text, nth })))
+    .filter(n => n.page > 0).sort((a, b) => a.page - b.page);
   const texts = [...marks.flatMap(([, list]) => list.filter(m => m.kind === "text").map(m => m.text)), ...notes.map(n => n.text), titleOf(src)];
   const fonts = notes.length || texts.length > 1 ? await textFonts(L, doc, texts) : null;
 
@@ -119,7 +119,7 @@ export async function annotatedPdf(bytes, src) {
     if (!page) continue;
     const annot = ctx.obj({
       Type: "Annot", Subtype: "Text", Name: "Comment", F: 4, Open: false,
-      Rect: M.noteIconRect(page.getCropBox(), page.getRotation().angle),
+      Rect: M.noteIconRect(page.getCropBox(), page.getRotation().angle, undefined, n.nth),
       C: NOTE_RGB, Contents: L.PDFHexString.fromText(n.text), T: L.PDFHexString.fromText("My note"), M: now,
     });
     page.node.addAnnot(ctx.register(annot));

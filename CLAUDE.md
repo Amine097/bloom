@@ -132,9 +132,9 @@ The updater signing key is in `~/.tauri/bloom.key` (never commit it) and in the 
   `ui/js/viewer.js`), built on pdf.js 3.3.122 legacy (the last built for Safari 14 / macOS 11),
   vendored in `ui/vendor/pdfjs/`: pages drawn lazily, text layer, zoom, page counter. The bytes are
   read through `files.js` (`urlBytes`), as the CSP blocks `fetch` on blob URLs.
-- Notes per slide: `D.slideNotes[src][page] = { text, at }` (v7), `src` being the quiz source (lecture
+- Notes per slide: `D.slideNotes[src][page] = [{ text, at }, …]` (v7, a list since v10), `src` being the quiz source (lecture
   id or `"fiche:<id>"`); logic in `ui/js/slidenotes-core.js`. The viewer's panel saves as she types;
-  clearing the text deletes the note. Deleting a lecture or fiche, or replacing its PDF, deletes its
+  clearing a text deletes that note, "Add another note" adds one to the slide. Deleting a lecture or fiche, or replacing its PDF, deletes its
   notes (after the export offer below). Read by the export and by "Use my notes".
 - Annotations (v8): `D.pdfMarks[src][page] = [mark]` (highlight, pen, text box; shape at the top of
   `ui/js/marks-core.js`), drawn and edited by the viewer's toolbar (`ui/js/viewer-marks.js`), with undo
