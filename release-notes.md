@@ -1,1 +1,2 @@
-• You can now write several notes on the same slide: "Add another note" in the notes panel of a PDF. The notes you already have are all kept.
+• Progress now shows how many lectures you have seen, quizzed and revised, what you did this week and how many are left, for everything or one module.
+• Bloom now uses ChatGPT first for study guides, quizzes, flashcards, your weekly plan and film suggestions, and Claude when ChatGPT cannot answer. If ChatGPT is not connected yet, set it up in Settings; until then Claude keeps doing the work. Fiches are still written by Claude.

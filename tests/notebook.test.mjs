@@ -90,9 +90,9 @@ test("parseQuiz keeps the valid questions when at least half are valid", () => {
   assert.deepEqual(half.questions.map(x => x.q), ["What causes phase 0?", "Other?"]);
   assert.deepEqual(half.skipped, ["Question 2 does not say which option is correct.", "Question 4 does not have exactly four options."]);
   assert.throws(() => parseQuiz(JSON.stringify({ questions: [question(), question({ answer: 9 }), question({ why: "" })] })),
-    /^Error: Only 1 of Claude's 3 questions could be used\. Question 2 does not say which option is correct\. Try again\.$/);
+    /^Error: Only 1 of the 3 questions could be used\. Question 2 does not say which option is correct\. Try again\.$/);
   assert.throws(() => parseQuiz(JSON.stringify({ questions: [question({ answer: 9 }), "text"] })),
-    /^Error: None of Claude's 2 questions could be used\. Question 1 does not say/);
+    /^Error: None of the 2 questions could be used\. Question 1 does not say/);
 });
 
 test("normText ignores case, accents, punctuation and spacing", () => {

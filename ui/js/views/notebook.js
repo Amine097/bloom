@@ -97,7 +97,7 @@ function sideItem(it) {
   const has = { guide: Boolean(notes(it.id).guide), quiz: Boolean(bankOf(it.id)?.questions.length) };
   const mark = (kind, ic, label) => {
     const state = isRunning(it.id, kind) ? "busy" : has[kind] ? "on" : "";
-    const what = state === "busy" ? `${label}: Claude is working` : has[kind] ? `${label}: ready` : `${label}: not made yet`;
+    const what = state === "busy" ? `${label}: Bloom is working` : has[kind] ? `${label}: ready` : `${label}: not made yet`;
     return `<i class="nb-mark ${state}" title="${what}">${icon(state === "busy" ? "clock" : ic, 14)}</i>`;
   };
   return `<button class="side-item ${view.page === "lecture" && view.sel === it.id ? "on" : ""}" data-act="select" data-id="${it.id}" ${cvar(moduleOf(it).color)} title="${esc(it.title)}">
@@ -107,7 +107,7 @@ function sideItem(it) {
 }
 
 const spinner = (kind, schemas) => `<div class="empty nb-wait" role="status"><span class="nb-spin" aria-hidden="true"></span>
-  <p class="lead">Claude is reading the PDF${schemas ? ", diagrams included," : ""} and writing your ${KIND[kind].name}…</p>
+  <p class="lead">Bloom is reading the PDF${schemas ? ", diagrams included," : ""} and writing your ${KIND[kind].name}…</p>
   <p class="small">${takesAbout(schemas)} You can keep using Bloom; it will be here when it is done.</p></div>`;
 
 /** The "nothing yet" and "Claude is working" states of the study guide. */
@@ -136,7 +136,7 @@ function cardHead(id, kind, title, info) {
 function guideTab(id) {
   const g = notes(id).guide;
   if (!g) return `<section class="card">${placeholder(id, "guide", "No study guide yet.",
-    "Claude reads the PDF and writes a short summary, the key points with their pages, and the key terms.")}</section>`;
+    "Bloom reads the PDF and writes a short summary, the key points with their pages, and the key terms.")}</section>`;
   return `<section class="card">
     ${cardHead(id, "guide", "Study guide", `made ${relDay(g.createdAt)}`)}
     <div class="card-b nb-guide">
@@ -162,7 +162,7 @@ function genControls(label, room) {
       <button class="btn ghost" data-act="generate" data-kind="quiz">${icon("spark", 16)} ${label}</button>
     </div>
     <div class="toolbar nb-themes-row"><span class="small">Themes</span>${themeChips()}</div>
-    ${asked < view.genCount ? `<p class="small muted">The bank has room for ${room} more, so Claude writes ${asked}.</p>` : ""}`;
+    ${asked < view.genCount ? `<p class="small muted">The bank has room for ${room} more, so Bloom writes ${asked}.</p>` : ""}`;
 }
 
 /** "3 to review · 4 new · 5 resting" for a bank. */
@@ -182,15 +182,15 @@ function quizTab(id) {
   const top = `<section class="card">
     <div class="card-h"><h3>Quiz</h3><span class="muted small">${n ? `${n} question${n === 1 ? "" : "s"}${z.best ? ` · best ${z.best.score}/${z.best.total}` : ""}` : "no questions yet"}</span></div>
     <div class="empty nb-wait">
-      <p class="lead">${n ? standingLine(z) || `${n} questions` : "Start a quiz: Bloom has Claude write the questions first."}</p>
+      <p class="lead">${n ? standingLine(z) || `${n} questions` : "Start a quiz: Bloom writes the questions first."}</p>
       <p class="small">Missed questions come back in your next quiz of this lecture; the ones you got right return after a few quizzes.</p>
-      ${busy ? `<p class="small" role="status"><span class="nb-spin small" aria-hidden="true"></span> Claude is writing questions for this lecture…</p>` : ""}
+      ${busy ? `<p class="small" role="status"><span class="nb-spin small" aria-hidden="true"></span> Bloom is writing questions for this lecture…</p>` : ""}
       <div class="btns center"><button class="btn primary" data-act="quizLecture">${icon("todo", 16)} Quiz this lecture</button></div>
       ${hist ? `<p class="small">Last quizzes</p><div class="nb-hist">${hist}</div>` : ""}
     </div>
   </section>`;
   return z && n ? top + bankCard(id, z) : top + `<section class="card"><div class="card-b">
-      <p class="small muted">Or have Claude write questions now, without starting a quiz:</p>${genControls("Write questions", BANK_MAX)}</div></section>`;
+      <p class="small muted">Or have Bloom write questions now, without starting a quiz:</p>${genControls("Write questions", BANK_MAX)}</div></section>`;
 }
 
 function bankCard(id, z) {
@@ -198,7 +198,7 @@ function bankCard(id, z) {
   const room = BANK_MAX - n;
   const add = isRunning(id, "quiz") ? ""
     : room > 0
-      ? `<p class="small muted">Claude writes new questions and is told which ones you already have, so it does not repeat them.</p>${genControls("Add more questions", room)}`
+      ? `<p class="small muted">Bloom writes new questions and is told which ones you already have, so it does not repeat them.</p>${genControls("Add more questions", room)}`
       : `<p class="small muted">The bank is full. Delete the questions you no longer need to make room for new ones.</p>`;
   const stats = x => (!x.seen ? "never asked"
     : `right ${x.right} of ${x.seen} time${x.seen === 1 ? "" : "s"}${x.lastRight === false ? " · missed last time" : ""}`);
@@ -320,8 +320,8 @@ function prepCard(prep) {
   const n = Object.keys(prep.jobs).length;
   const intro = sorting
     ? `<p class="lead">Sorting your questions by theme…</p>
-      <p class="small muted">A quick one-off: Claude tags the questions you already have with their themes, so a quiz only asks those on the themes you chose.</p>`
-    : `<p class="lead">Claude is writing questions for ${srcCount(Object.keys(prep.jobs))}${prep.schemas ? ", reading every diagram" : ""}. The quiz starts by itself when they are ready.</p>
+      <p class="small muted">A quick one-off: Bloom tags the questions you already have with their themes, so a quiz only asks those on the themes you chose.</p>`
+    : `<p class="lead">Bloom is writing questions for ${srcCount(Object.keys(prep.jobs))}${prep.schemas ? ", reading every diagram" : ""}. The quiz starts by itself when they are ready.</p>
       <p class="small muted">It takes ${prep.schemas ? "a few minutes" : "about half a minute"} per lecture, a few at a time. You can use the rest of Bloom meanwhile.</p>`;
   return `<section class="card">${quizHead("Getting your quiz ready", lecturesInfo(prep.lectures))}
     <div class="card-b">
@@ -340,7 +340,7 @@ function pickList(gs) {
     const open = view.unfold.has(g.key);
     const rows = open ? g.items.map(it => {
       const z = bankOf(it.id);
-      const info = z?.questions.length ? `${z.questions.length} questions${standingLine(z) ? ` · ${standingLine(z)}` : ""}` : "no questions yet: Claude writes them";
+      const info = z?.questions.length ? `${z.questions.length} questions${standingLine(z) ? ` · ${standingLine(z)}` : ""}` : "no questions yet: Bloom writes them";
       return `<label class="row nbq-lecture">
         <input type="checkbox" data-change="quizTick" data-id="${esc(it.id)}" ${view.pick.has(it.id) ? "checked" : ""}>
         <span class="row-main"><span class="t">${esc(it.title)}</span><span class="sub"><span>${info}</span></span></span>
@@ -373,7 +373,7 @@ function ficheList() {
   const rows = open ? list.map(([s, f]) => {
     const z = bankOf(s);
     const mods = (f.modules || []).map(m => D.modules[m]?.name).filter(Boolean).join(", ");
-    const info = z?.questions.length ? `${z.questions.length} questions${standingLine(z) ? ` · ${standingLine(z)}` : ""}` : "no questions yet: Claude writes them";
+    const info = z?.questions.length ? `${z.questions.length} questions${standingLine(z) ? ` · ${standingLine(z)}` : ""}` : "no questions yet: Bloom writes them";
     return `<label class="row nbq-lecture">
         <input type="checkbox" data-change="quizTick" data-id="${esc(s)}" ${view.pick.has(s) ? "checked" : ""}>
         <span class="row-main"><span class="t">${esc(f.title)}</span><span class="sub"><span>${mods ? `${esc(mods)} · ` : ""}${info}</span></span></span>
@@ -403,7 +403,7 @@ function chooserCard(gs) {
   const levelChips = LEVEL_CHOICES.map(([k, l]) => `<button class="chip ${view.level === k ? "on" : ""}" data-act="quizLevel" data-level="${k}" aria-pressed="${view.level === k}">${l}</button>`).join("");
   const summary = !picked.length ? "Choose at least one lecture or fiche."
     : `${view.size} questions from ${srcCount(picked)}. ${toMake
-      ? `Claude first writes questions for ${toMake} of them (${withSchemas() ? "a few minutes each" : "about half a minute each"}).` : "Ready to start."}`;
+      ? `Bloom first writes questions for ${toMake} of them (${withSchemas() ? "a few minutes each" : "about half a minute each"}).` : "Ready to start."}`;
   return `<section class="card">
     ${quizHead("New quiz", "")}
     <div class="card-b nbq">
@@ -466,10 +466,10 @@ export function render() {
   const extra = extraTab();
 
   const warn = setup ? `<section class="card nb-warn"><div class="card-b">
-      <p><b>${setup === "missing" ? "Claude is not set up yet." : "Claude is not signed in."}</b></p>
+      <p><b>${setup === "missing" ? "No assistant is set up yet." : "You are not signed in."}</b></p>
       <p class="muted">${setup === "missing"
-        ? "The Notebook uses Claude, with your own Claude account, to write study guides and quizzes. Setting it up takes a minute, in Settings."
-        : "The Notebook uses Claude with your own Claude account. Sign in once in Settings, then try again here."}</p>
+        ? "The Notebook uses ChatGPT or Claude, with your own account, to write study guides and quizzes. Setting it up takes a minute, in Settings."
+        : "The Notebook uses ChatGPT or Claude with your own account. Sign in once in Settings, then try again here."}</p>
       <div class="btns"><button class="btn primary small" data-act="goSettings">Set up in Settings</button></div>
     </div></section>` : "";
 
@@ -518,7 +518,7 @@ function addQuestions(id, data, title) {
   const m = mergeQuestions(z.questions, data.questions, { date: today(), makeId: uid });
   if (!m.added.length) {
     throw new Error(m.overflow ? "The question bank is full. Delete some questions first."
-      : "Claude only wrote questions that are already in the bank. Try again, perhaps with another kind of question.");
+      : "Bloom only wrote questions that are already in the bank. Try again, perhaps with another kind of question.");
   }
   for (const x of m.added) Object.assign(x, { streak: 0, lastQuiz: null });
   z.questions = m.questions;
@@ -616,7 +616,7 @@ async function startQuiz(lectures, size, level, themes = checkedThemes()) {
     });
     if (view.prep !== prep) return;
     const failed = Object.values(prep.jobs).filter(s => s === "fail").length;
-    if (failed) toast(`Claude could not write questions for ${failed} lecture${failed === 1 ? "" : "s"}; the quiz uses what is there.`, "error");
+    if (failed) toast(`Bloom could not write questions for ${failed} lecture${failed === 1 ? "" : "s"}; the quiz uses what is there.`, "error");
   }
   view.prep = null;
   begin(lectures, size, level, null, themes);
@@ -754,7 +754,7 @@ export const actions = {
     const id = view.sel, kind = el.dataset.kind;
     if (isRunning(id, kind)) return;
     if (kind === "guide" && notes(id).guide && !await confirmBox("Make a new study guide?",
-      "Claude writes a new one from the PDF. The current study guide stays until the new one is ready, then it is replaced.", "Regenerate")) return;
+      "Bloom writes a new one from the PDF. The current study guide stays until the new one is ready, then it is replaced.", "Regenerate")) return;
     if (kind === "quiz" && (bankOf(id)?.questions.length ?? 0) >= BANK_MAX) { toast("The question bank is full. Delete some questions first.", "error"); return; }
     generate(id, kind);
   },

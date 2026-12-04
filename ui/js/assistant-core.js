@@ -1,9 +1,9 @@
-// Which assistant answers (Claude Code or Codex), and reading what the Codex CLI prints.
+// Which assistant answers (ChatGPT, through the Codex CLI, or Claude Code), and reading what the Codex CLI prints.
 // Pure, covered by tests/assistant.test.mjs. The app and the preview server both use it.
 
 import { INLINED, MAY_READ, READ_ALL } from "./pdftext-core.js";
 
-export const NAMES = { claude: "Claude", codex: "Codex" };
+export const NAMES = { claude: "Claude", codex: "ChatGPT" };
 
 /**
  * `codex exec` with the prompt on stdin (the final "-"), events as JSON lines on stdout, nothing
@@ -17,7 +17,7 @@ export const CODEX_ARGS = ["exec", "--json", "--color", "never", "--ephemeral", 
 export const CODEX_NO_PDF = "BLOOM_CANNOT_READ_PDF";
 
 const HOUR = 60 * 60 * 1000;
-/** How long Bloom goes straight to Codex when Claude's limit message says no reset time. */
+/** How long Bloom goes straight to Claude when ChatGPT's limit message says no reset time. */
 export const LIMIT_FALLBACK_MS = HOUR;
 const LIMIT_MAX_MS = 8 * 24 * HOUR;
 
@@ -65,30 +65,31 @@ If you cannot read the PDF at all, reply with exactly ${CODEX_NO_PDF} and nothin
 /** Codex's answer, or a readable Error when it said it could not read the PDF. */
 export function checkAnswer(text, who) {
   if (who === "codex" && String(text ?? "").includes(CODEX_NO_PDF)) {
-    throw new Error("Codex could not read this PDF on this computer. Try again when Claude is available.");
+    throw new Error("ChatGPT could not read this PDF on this computer. Try again, or set up Claude in Settings.");
   }
   return text;
 }
 
-// ---- Claude's usage limit
+// ---- the usage limits
 
 const LIMIT = [
   /\bhit your\b[^.!\n]{0,40}\blimit\b/i,                                         // You've hit your 5-hour limit · resets 1am
   /\b(?:usage|5-hour|five-hour|weekly|daily|session|opus|sonnet)\s+limit\s+(?:reached|hit|exceeded)\b/i, // Weekly limit reached ∙ resets …
   /\breached your\b[^.!\n]{0,40}\blimit\b/i,                                     // You've reached your usage limit
   /\blimit will reset\b/i,                                                       // Your limit will reset at 1am
+  /\bquota exceeded\b|\bto use codex with your chatgpt plan\b/i,                  // Codex: her ChatGPT plan has nothing left, or no Codex
 ];
 
-/** Whether a Claude error says that its usage limit (5-hour, weekly…) is reached. */
+/** Whether an error of Claude or Codex says that its usage limit (5-hour, weekly…) is reached. */
 export const isUsageLimit = message => LIMIT.some(r => r.test(String(message ?? "")));
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const RESET = /\bresets?\s+(?:at\s+|on\s+)?(?:(sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?,?\s+)?(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+)?(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i;
+const RESET = /\b(?:resets?|try again)\s+(?:at\s+|on\s+)?(?:(sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?,?\s+)?(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:20\d{2},?\s+)?)?(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i;
 
 /**
- * When Claude's limit resets, in ms, from its message ("resets 1am", "resets Mon 9am",
- * "resets Oct 9, 9am", "…limit reached|1736323200"). The time is read in this computer's time
+ * When a limit resets, in ms, from its message (Claude: "resets 1am", "resets Mon 9am", "resets
+ * Oct 9, 9am"; Codex: "try again at 3:05 PM", "try again at Nov 14th, 2026 1:00 AM"; "…limit reached|1736323200"). The time is read in this computer's time
  * zone, which is the one the CLI prints. Unreadable or implausible: `now` + LIMIT_FALLBACK_MS.
  */
 export function limitResetsAt(message, now = new Date()) {
@@ -129,13 +130,13 @@ export function limitResetsAt(message, now = new Date()) {
 // ---- choosing
 
 /**
- * Which assistant answers: only one ready → that one; both ready → Claude, unless Claude's limit
- * (`limitedUntil`, ms) is not over yet → Codex. Neither ready → null.
+ * Which assistant answers: only one ready → that one; both ready → ChatGPT (codex), unless its limit
+ * (`limitedUntil`, ms) is not over yet → Claude. Neither ready → null.
  * → { use: "claude" | "codex" | null, reason: "both" | "only" | "limit" | "none" }
  */
 export function chooseAssistant(claude, codex, limitedUntil = 0, now = Date.now()) {
   const a = isReady(claude), b = isReady(codex);
-  if (a && b) return limitedUntil > now ? { use: "codex", reason: "limit" } : { use: "claude", reason: "both" };
+  if (a && b) return limitedUntil > now ? { use: "claude", reason: "limit" } : { use: "codex", reason: "both" };
   if (a) return { use: "claude", reason: "only" };
   if (b) return { use: "codex", reason: "only" };
   return { use: null, reason: "none" };
@@ -156,7 +157,7 @@ export function normStatus(s) {
 /**
  * The status of both assistants, as assistantStatus() returns it. `installed` and `loggedIn` say
  * whether at least one assistant is installed / ready; `email` and `plan` are those of the one
- * that will be used (only Claude tells them). `limitedUntil` is set while Claude's limit lasts.
+ * that will be used (only Claude tells them). `limitedUntil` is set while ChatGPT's limit lasts.
  */
 export function mergeStatus(claudeRaw, codexRaw, limitedUntil = 0, now = Date.now()) {
   const claude = normStatus(claudeRaw), codex = normStatus(codexRaw);
@@ -177,10 +178,10 @@ export function mergeStatus(claudeRaw, codexRaw, limitedUntil = 0, now = Date.no
  * (its own error then says what is wrong); null when none is installed.
  */
 export function runnerFor(status) {
-  if (!status) return "claude"; // the check failed: try as before, the run reports its own errors
+  if (!status) return "codex"; // the check failed: try as before, the run reports its own errors
   if (status.use) return status.use;
-  if (status.claude?.installed) return "claude";
   if (status.codex?.installed) return "codex";
+  if (status.claude?.installed) return "claude";
   return null;
 }
 
@@ -233,17 +234,17 @@ const fakeOne = (state, extra) => (state === "missing" ? { installed: false }
 
 /**
  * localStorage.bloom_fake_assistant = "<claude>/<codex>", each missing | signedout | ready, and
- * Claude also "limited" (ready, but its usage limit is reached). "missing" or "signedout" alone
+ * Codex also "limited" (ready, but its usage limit is reached). "missing" or "signedout" alone
  * applies to both. → { claude, codex, limited } or null when the value is not one of these.
  */
 export function fakeStatus(value) {
   const v = String(value ?? "").trim().toLowerCase();
   const [a, b = a] = v.split("/");
-  if (!(STATES.includes(a) || a === "limited") || !STATES.includes(b)) return null;
+  if (!STATES.includes(a) || !(STATES.includes(b) || b === "limited")) return null;
   if (!v.includes("/") && a !== "missing" && a !== "signedout") return null;
   return {
-    claude: fakeOne(a === "limited" ? "ready" : a, { email: "sarra@example.com", plan: "pro" }),
-    codex: fakeOne(b, { method: "ChatGPT" }),
-    limited: a === "limited",
+    claude: fakeOne(a, { email: "sarra@example.com", plan: "pro" }),
+    codex: fakeOne(b === "limited" ? "ready" : b, { method: "ChatGPT" }),
+    limited: b === "limited",
   };
 }

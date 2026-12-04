@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   pct, partOf, quizSeries, average, recentAverage, trend, movingAverage, lectureHistory, mastery, addMastery,
-  lectureStats, weakSpots, activity, streaks, cardTotals, monday, perWeek, calendar, heat,
+  lectureStats, weakSpots, activity, streaks, cardTotals, monday, perWeek, calendar, heat, lectureSteps,
 } from "../ui/js/progress-core.js";
 
 const inA = id => id.startsWith("a");
@@ -118,4 +118,17 @@ test("cardTotals, weeks and the calendar", () => {
   assert.deepEqual(cal[0], ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06", "2026-11-07", "2026-11-08"]);
   assert.deepEqual(cal[1], ["2026-11-09", "2026-11-10", "2026-11-11", null, null, null, null]);
   assert.deepEqual([0, 1, 9, 10, 24, 25, 49, 50].map(heat), [0, 1, 1, 2, 2, 3, 3, 4]);
+});
+
+test("lectureSteps counts every step a lecture did, and those of this week", () => {
+  const ls = [
+    {},
+    { seenAt: "2026-12-01" },
+    { seenAt: "2026-11-29", quizzedAt: "2026-11-30" }, // Monday counts in this week
+    { seenAt: "2026-11-01", recall1At: "2026-11-08", recall2At: "2026-12-03" }, // never quizzed
+  ];
+  assert.deepEqual(lectureSteps(ls, "2026-12-04"), {
+    total: 4, left: 1, seen: { n: 3, week: 1 }, quizzed: { n: 1, week: 1 }, recall1: { n: 1, week: 0 }, recall2: { n: 1, week: 1 },
+  });
+  assert.equal(lectureSteps([], "2026-12-04").total, 0);
 });

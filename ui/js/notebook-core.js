@@ -137,7 +137,7 @@ const fail = msg => { throw new Error(msg); };
 /** Finds the JSON object in Claude's reply, even when it is wrapped in a code fence or text. */
 export function extractJson(text) {
   const s = String(text ?? "").trim();
-  if (!s) fail("Claude's answer was empty. Try again.");
+  if (!s) fail("The answer was empty. Try again.");
   const tries = [s];
   const fence = s.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fence) tries.push(fence[1].trim());
@@ -149,7 +149,7 @@ export function extractJson(text) {
       if (v && typeof v === "object" && !Array.isArray(v)) return v;
     } catch { /* try the next candidate */ }
   }
-  return fail("Claude's answer could not be read. Try again.");
+  return fail("The answer could not be read. Try again.");
 }
 
 const str = (v, what) => (typeof v === "string" && v.trim() ? v.trim() : fail(`${what} is missing.`));
@@ -219,8 +219,8 @@ export function parseQuiz(text) {
   });
   if (questions.length * 2 < all.length) {
     fail(questions.length
-      ? `Only ${questions.length} of Claude's ${all.length} questions could be used. ${skipped[0]} Try again.`
-      : all.length === 1 ? skipped[0] : `None of Claude's ${all.length} questions could be used. ${skipped[0]} Try again.`);
+      ? `Only ${questions.length} of the ${all.length} questions could be used. ${skipped[0]} Try again.`
+      : all.length === 1 ? skipped[0] : `None of the ${all.length} questions could be used. ${skipped[0]} Try again.`);
   }
   return { questions, skipped };
 }

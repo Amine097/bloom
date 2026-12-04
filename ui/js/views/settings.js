@@ -1,4 +1,4 @@
-// Settings: semester, recall timings, setting up Claude and Codex, modules and exam dates, backups, updates.
+// Settings: semester, recall timings, setting up ChatGPT and Claude, modules and exam dates, backups, updates.
 import { D, save, uid, modulesSorted, itemsList, exportBackup, replaceAll } from "../store.js";
 import { fmtWday, relDay, parse } from "../dates.js";
 import { esc, icon, app, openModal, confirmBox, field, input, cvar, toast, COLORS } from "../ui.js";
@@ -6,7 +6,7 @@ import { assistantStatus, setup } from "../assistant.js";
 import { NAMES } from "../assistant-core.js";
 import { BACKGROUNDS } from "../background.js";
 
-// ---- the Assistant cards: Claude, and Codex as its backup; installing and signing in, without Terminal
+// ---- the Assistant cards: ChatGPT (the Codex CLI), and Claude as its backup; installing and signing in, without Terminal
 
 /**
  * Survives changes of view. `checks.status` is the last answer of assistantStatus() (null until
@@ -24,18 +24,18 @@ const POLL_FOR_MS = 5 * 60_000;
 
 const COPY = {
   claude: {
-    title: "Claude",
-    setup: "Bloom uses Claude to write study guides, quizzes and your weekly plan. It needs a small helper from Anthropic, installed once.",
+    title: "Claude · backup",
+    setup: "Claude writes your fiches, and takes over when ChatGPT cannot answer or has reached its usage limit. It needs a small helper from Anthropic, installed once.",
     signin: "Bloom uses Claude with your own Claude account. Sign in once and it stays signed in.",
     browser: "Your browser has opened. Sign in to Claude there, then come back here.",
-    ready: "Study guides, quizzes and the weekly plan are written by Claude, with your own Claude account.",
+    ready: "Claude writes your fiches, and takes over when ChatGPT cannot answer or has reached its usage limit, with your own Claude account.",
   },
   codex: {
-    title: "Codex · backup",
-    setup: "Codex is OpenAI's assistant. When Claude's usage limit is reached, Bloom switches to Codex so you can keep studying. It needs a small helper from OpenAI, installed once.",
-    signin: "Codex uses your own ChatGPT account. Sign in once and it stays signed in.",
+    title: "ChatGPT",
+    setup: "Bloom uses ChatGPT first to write study guides, quizzes, flashcards and your weekly plan. It needs a small helper from OpenAI (Codex), installed once.",
+    signin: "Bloom uses ChatGPT with your own ChatGPT account. Sign in once and it stays signed in.",
     browser: "Your browser has opened. Sign in with your ChatGPT account there, then come back here.",
-    ready: "When Claude cannot answer (its usage limit is reached, or it is not set up), Bloom uses Codex with your ChatGPT account.",
+    ready: "Study guides, quizzes, flashcards and the weekly plan are written by ChatGPT, with your own ChatGPT account.",
   },
 };
 
@@ -146,8 +146,8 @@ function assistantCard(who) {
   const account = who === "claude"
     ? [s.email ? `<b>${esc(s.email)}</b>` : "", esc(planText(s.plan))].filter(Boolean).join(" · ")
     : s.method ? `Signed in with ${esc(s.method)}` : "";
-  const limit = who === "claude" && all.limitedUntil
-    ? `<p class="muted small">Its usage limit is reached until about ${clock(all.limitedUntil)}${all.codex?.loggedIn ? "; Bloom uses Codex meanwhile" : ""}.</p>` : "";
+  const limit = who === "codex" && all.limitedUntil
+    ? `<p class="muted small">Its usage limit is reached until about ${clock(all.limitedUntil)}${all.claude?.loggedIn ? "; Bloom uses Claude meanwhile" : ""}.</p>` : "";
   return card(`<span class="pill ok">${icon("check", 13)} connected</span>`,
     `<p class="muted">${copy.ready}</p>
     ${account ? `<p>${account}</p>` : ""}${limit}
@@ -258,8 +258,8 @@ export function render() {
             <p class="muted small">When a module has an exam date, its recalls are brought forward so the last one falls before the exam.</p>
           </div>
         </section>
-        ${assistantCard("claude")}
         ${assistantCard("codex")}
+        ${assistantCard("claude")}
       </div>
       <div class="col">
         <section class="card"><div class="card-h"><h3>Modules and exams</h3><span class="grow"></span><button class="btn ghost small" data-act="addModule">${icon("plus", 15)} Module</button></div>

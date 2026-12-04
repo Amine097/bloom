@@ -109,8 +109,8 @@ export function parseCards(text) {
   });
   if (cards.length * 2 < all.length) {
     fail(cards.length
-      ? `Only ${cards.length} of Claude's ${all.length} cards could be used. ${skipped[0]} Try again.`
-      : all.length === 1 ? skipped[0] : `None of Claude's ${all.length} cards could be used. ${skipped[0]} Try again.`);
+      ? `Only ${cards.length} of the ${all.length} cards could be used. ${skipped[0]} Try again.`
+      : all.length === 1 ? skipped[0] : `None of the ${all.length} cards could be used. ${skipped[0]} Try again.`);
   }
   return { cards, skipped };
 }

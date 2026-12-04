@@ -60,7 +60,7 @@ function genControls(label, room, themes = false) {
       ${schemasToggle()}${notesToggle([current])}
       <button class="btn primary" data-act="cardGenerate">${icon("spark", 16)} ${label}</button>
     </div>${themes ? themesRow() : ""}
-    ${asked < view.genCount ? `<p class="small muted">The deck has room for ${room} more, so Claude writes ${asked}.</p>` : ""}`;
+    ${asked < view.genCount ? `<p class="small muted">The deck has room for ${room} more, so Bloom writes ${asked}.</p>` : ""}`;
 }
 
 const working = (lead, schemas) => `<div class="empty nb-wait" role="status"><span class="nb-spin" aria-hidden="true"></span>
@@ -70,11 +70,11 @@ const working = (lead, schemas) => `<div class="empty nb-wait" role="status"><sp
 function emptyCard(id) {
   if (isRunning(id, KIND)) {
     const schemas = isRunningWithSchemas(id, KIND);
-    return `<section class="card">${working(`Claude is reading the PDF${schemas ? ", diagrams included," : ""} and writing your flashcards…`, schemas)}</section>`;
+    return `<section class="card">${working(`Bloom is reading the PDF${schemas ? ", diagrams included," : ""} and writing your flashcards…`, schemas)}</section>`;
   }
   return `<section class="card"><div class="empty nb-wait">
     <p class="lead">No flashcards yet.</p>
-    <p class="small">Claude reads the PDF and writes cards with a question or a term on the front and a short answer on the back, each with its page. You flip them and say whether you knew the answer; the ones you did not know come back first.</p>
+    <p class="small">Bloom reads the PDF and writes cards with a question or a term on the front and a short answer on the back, each with its page. You flip them and say whether you knew the answer; the ones you did not know come back first.</p>
     ${genControls("Generate flashcards", DECK_MAX, true)}
   </div></section>`;
 }
@@ -82,7 +82,7 @@ function emptyCard(id) {
 /** While Claude sorts the deck's cards by theme, before a session. */
 const sortingCard = deck => `<section class="card">${head(deck)}<div class="empty nb-wait" role="status"><span class="nb-spin" aria-hidden="true"></span>
   <p class="lead">Sorting your cards by theme…</p>
-  <p class="small">A quick one-off: Claude tags the cards you already have with their themes, so a session only shows those on the themes you chose. The session starts by itself.</p></div></section>`;
+  <p class="small">A quick one-off: Bloom tags the cards you already have with their themes, so a session only shows those on the themes you chose. The session starts by itself.</p></div></section>`;
 
 function startCard(deck) {
   const themes = checkedThemes();
@@ -100,7 +100,7 @@ function startCard(deck) {
       ${themesRow()}
       ${n ? `<div class="toolbar nb-len" role="group" aria-label="Cards per session"><span class="small">Cards per session</span>${chips}</div>` : ""}
       <div class="btns center"><button class="btn primary" data-act="cardStart" ${n ? "" : "disabled"}>Start reviewing</button></div>
-      ${n ? "" : `<p class="small muted">No card is on the themes you ticked: tick another theme, or have Claude write cards on them below.</p>`}
+      ${n ? "" : `<p class="small muted">No card is on the themes you ticked: tick another theme, or have Bloom write cards on them below.</p>`}
     </div>
   </section>`;
 }
@@ -160,9 +160,9 @@ function deckCard(id, deck) {
   const n = deck.cards.length;
   const room = DECK_MAX - n;
   const add = isRunning(id, KIND)
-    ? `<p class="small" role="status"><span class="nb-spin small" aria-hidden="true"></span> Claude is reading the PDF and writing new cards…</p>`
+    ? `<p class="small" role="status"><span class="nb-spin small" aria-hidden="true"></span> Bloom is reading the PDF and writing new cards…</p>`
     : room > 0
-      ? `<p class="small muted">Claude writes new cards and is told which ones you already have, so it does not repeat them.</p>${genControls("Add more cards", room)}`
+      ? `<p class="small muted">Bloom writes new cards and is told which ones you already have, so it does not repeat them.</p>${genControls("Add more cards", room)}`
       : `<p class="small muted">The deck is full. Delete the cards you no longer need to make room for new ones.</p>`;
   const stats = x => (!x.seen ? "never seen"
     : `knew it ${x.right} of ${plural(x.seen, "time")}${x.lastRight === false ? " · not yet last time" : ""}`);
@@ -200,7 +200,7 @@ function store(id, data, title) {
   const m = mergeCards(deck.cards, data.cards, { date: today(), makeId: uid });
   if (!m.added.length) {
     throw new Error(m.overflow ? "The deck is full. Delete some cards first."
-      : "Claude only wrote cards that are already in the deck. Try again.");
+      : "Bloom only wrote cards that are already in the deck. Try again.");
   }
   if (!deck.cards.length) deck.createdAt = today(); // a deck emptied with "Delete all" starts again
   deck.cards = m.cards;

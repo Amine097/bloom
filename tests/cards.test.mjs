@@ -53,8 +53,8 @@ test("parseCards leaves out bad cards when at least half are good", () => {
   assert.equal(r.cards.length, 2);
   assert.equal(r.skipped.length, 2);
   assert.match(r.skipped[0], /back of card 3/);
-  assert.throws(() => parseCards(reply([card(), {}, {}])), /Only 1 of Claude's 3 cards/);
-  assert.throws(() => parseCards(reply([{}, {}])), /None of Claude's 2 cards/);
+  assert.throws(() => parseCards(reply([card(), {}, {}])), /Only 1 of the 3 cards/);
+  assert.throws(() => parseCards(reply([{}, {}])), /None of the 2 cards/);
 });
 
 test("mergeCards adds new cards with an empty history, drops duplicates and overflow", () => {

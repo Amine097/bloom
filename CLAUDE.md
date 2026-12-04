@@ -87,8 +87,8 @@ The updater signing key is in `~/.tauri/bloom.key` (never commit it) and in the 
   (`LECTURE_FILES` in `seed.js`), then by title (`ui/js/attach-core.js`); unmatched files can
   become new lectures, in a new module if needed.
 - The Notebook makes a study guide and a quiz from a lecture's PDF, kept in `D.notebook[itemId]`.
-  It calls the Claude Code CLI installed on her Mac, with her own account, as a hidden background
-  process: `ask_claude` in the native shell, `POST /api/ask` of `scripts/preview.mjs` in the
+  It calls the Codex or Claude Code CLI installed on her Mac (see Assistants), with her own account, as a
+  hidden background process: `ask_codex` / `ask_claude` in the native shell, `POST /api/ask` of `scripts/preview.mjs` in the
   browser preview. Prompts and answer checking are in `ui/js/notebook-core.js`.
   The PDF's text (page by page) goes straight into the prompt (`ui/js/pdftext-core.js`; `pdf_text` in the
   shell with PDFKit, cached as `pdfs/<id>.txt`; `POST /api/pdf-text` in the preview); the PDF stays readable
@@ -97,7 +97,8 @@ The updater signing key is in `~/.tauri/bloom.key` (never commit it) and in the 
   assistant read every PDF page itself and build part of what it writes on the figures: 24 turns,
   `--effort medium`, 20 minutes (`notebook-core.js`, `schemas` argument of `ask_claude`/`ask_codex`).
 - The Progress page (`ui/js/progress-core.js`, `views/progress.js`): marks over time per lecture and
-  module, from `D.quizLog` (each quiz keeps `by`, her score per lecture), the banks and `D.cardLog`.
+  module, from `D.quizLog` (each quiz keeps `by`, her score per lecture), the banks and `D.cardLog`; and
+  how many lectures are seen, quizzed, at recall 1 and fully revised (`lectureSteps`, cumulative).
 - A lecture's quiz is a question bank (at most 60): each question has an `id`, a `level` (recall /
   understanding / application) and its own history (`seen`, `right`, `lastSeen`, `lastRight`,
   `streak`, `lastQuiz`); the bank keeps `quizzes` (how many quizzes included it), `best` and the
@@ -179,6 +180,9 @@ The updater signing key is in `~/.tauri/bloom.key` (never commit it) and in the 
   `D.settings.media` (absent until connected, so no migration; shape at the top of `ui/js/media-core.js`):
   addresses, username, no password, the Jellyfin token, the Jellyseerr cookie (Jellyseerr signs her in with
   her Jellyfin account). Pure logic in `media-core.js`, requests in `media.js`.
-- Assistants: Claude Code first; Codex (OpenAI's CLI, her ChatGPT account) is the backup while
-  Claude's usage limit lasts or when Claude is not set up (`ui/js/assistant-core.js`). The native
-  shell has the same commands for both (`ask_*`, `*_status`, `*_install`, `*_login`, ...).
+- Assistants: ChatGPT first, through Codex (OpenAI's CLI, her ChatGPT account; `codex` in the code);
+  Claude Code answers instead when Codex fails, while its usage limit lasts, when it is not set up, or
+  when a PDF has no text to put in the prompt (Codex cannot see pages)
+  (`ui/js/assistant-core.js`, `ask` in `assistant.js`). Generated fiches are always written by Claude.
+  Texts in the Notebook, Planner and Movies say "Bloom", as either may be at work. The native shell has
+  the same commands for both (`ask_*`, `*_status`, `*_install`, `*_login`, ...).

@@ -1,14 +1,16 @@
-// Progress: her marks and how she improves. Quick figures along the top, quiz scores over time
+// Progress: her marks and how she improves. Quick figures along the top, how many lectures she has
+// seen, quizzed and revised, quiz scores over time
 // beside the lectures she misses most, then every module and lecture, then flashcards and study
 // days. One module filter applies to everything but the study days. The sums are in progress-core.js.
-import { D, itemsList, isLecture, itemWeek, modulesSorted } from "../store.js";
+import { D, itemsList, isLecture, itemWeek, currentWeek, modulesSorted } from "../store.js";
+import { stateOf, STATES, LABEL } from "../recall.js";
 import { today, addDays, diffDays, fmtDay, fmtWday, weekOf } from "../dates.js";
 import { esc, icon, app, cvar, COLORS } from "../ui.js";
 import { quizLectures } from "./notebook.js";
 import { isFicheSrc, ficheSrc, srcFiche, srcModules, srcExists, srcTitle, srcQuizzable, srcCount } from "../sources.js";
 import {
   pct, quizSeries, average, recentAverage, trend, movingAverage, lectureStats, addMastery, weakSpots,
-  activity, streaks, cardTotals, monday, perWeek, calendar, heat,
+  activity, streaks, cardTotals, monday, perWeek, calendar, heat, lectureSteps,
 } from "../progress-core.js";
 
 /** Survives changes of view, never saved: the module shown ("all" or its id) and the modules unfolded in the table. */
@@ -177,6 +179,25 @@ function heatmap(days, now) {
     <div class="pg-heat-l"><span>${fmtDay(weeks[0][0])}</span><span class="grow"></span>Less ${[0, 1, 2, 3, 4].map(h => `<i class="pg-day h${h}"></i>`).join("")} More</div>`;
 }
 
+// ---- how far the lectures are
+
+function lecturesCard(lectures, now) {
+  if (!lectures.length) return "";
+  const s = lectureSteps(lectures, now), cw = currentWeek();
+  const late = lectures.filter(l => stateOf(l) === "todo" && itemWeek(l) != null && itemWeek(l) < cw).length;
+  const n = Object.fromEntries(STATES.map(k => [k, lectures.filter(l => stateOf(l) === k).length]));
+  const fact = (k, label) => `<div><b>${s[k].n}<small>/${s.total}</small></b><span>${label} · ${pct(s[k].n, s.total)}%</span><span>${s[k].week} this week</span></div>`;
+  return `<section class="card pg-lectures">
+      <div class="card-h"><h2>Lectures</h2><span class="grow"></span><button class="link" data-act="go" data-view="courses">Open Courses</button></div>
+      <div class="pg-facts">
+        ${fact("seen", "seen")}${fact("quizzed", "quizzed")}${fact("recall1", "recall 1 done")}${fact("recall2", "fully revised")}
+        <div><b>${s.left}</b><span>left to see</span><span>${late ? `${late} to catch up` : "up to date"}</span></div>
+      </div>
+      <div class="pg-steps"><div class="stack" title="${STATES.map(k => `${LABEL[k]}: ${n[k]}`).join(" · ")}">${[...STATES.slice(1), "todo"].map(k => (n[k] ? `<i class="s-${k}" style="flex:${n[k]}"></i>` : "")).join("")}</div></div>
+      <div class="legend"><span>Where each lecture is now:</span>${STATES.slice(1).map(k => `<span><i class="s-${k}"></i>${LABEL[k]} ${n[k]}</span>`).join("")}<span><i class="s-todo"></i>${LABEL.todo} ${n.todo}</span></div>
+    </section>`;
+}
+
 // ---- the lectures, module by module
 
 function lectureRow(s) {
@@ -238,9 +259,10 @@ export function render() {
   const anything = allStats.some(s => s.quizzes || s.mastery.answers) || cardLog.length || log.length;
   if (!anything) {
     return `<header class="page-h"><div><h1>Progress</h1><p class="muted">Your marks and how they grow.</p></div></header>
+      ${lecturesCard(lectures, now)}
       <section class="card pg-empty">
         <div class="coming-ic">${icon("chart", 34)}</div>
-        <h2>Nothing to show yet</h2>
+        <h2>No marks yet</h2>
         <p class="muted">Take a quiz or review flashcards in the Notebook: your scores, the lectures to work on and your study days show up here.</p>
         <button class="btn primary" data-act="go" data-view="notebook">${icon("note", 16)} Open the Notebook</button>
       </section>`;
@@ -344,6 +366,7 @@ export function render() {
     </section>`;
 
   return `${head}
+    ${lecturesCard(lectures.filter(it => !keep || keep(it.id)), now)}
     <div class="pg-2">${scoreCard}${weakCard}</div>
     ${tableCard}
     <div class="grid" style="margin-top:20px">${cardCard}${daysCard}</div>`;

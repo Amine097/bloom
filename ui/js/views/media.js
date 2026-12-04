@@ -232,14 +232,14 @@ async function makePicks({ more = false, auto = false } = {}) {
         const card = seerrCard(r);
         const key = keyOf(card.type, card.tmdb);
         if (exclude.has(key) || card.status.key !== "none" || chosen.some(p => p.key === key)) continue;
-        chosen.push({ ...card, key, genres: genreNames(r.genreIds), why: idea.why || "Picked for you by Claude." });
+        chosen.push({ ...card, key, genres: genreNames(r.genreIds), why: idea.why || "Picked for you by Bloom." });
       }
     } catch (e) {
       by = "algo";
       chosen = algoPicks(candidates, count);
       picks.note = e?.code === "no-claude"
-        ? "Claude is not set up, so these come straight from what you watched."
-        : "Claude could not choose this time, so these come straight from what you watched.";
+        ? "No assistant is set up, so these come straight from what you watched."
+        : "Bloom could not choose this time, so these come straight from what you watched.";
     }
     D.mediaPicks = keepBatch(state, chosen.map(toPick), { more, by, at: new Date().toISOString() });
     save();
@@ -276,14 +276,14 @@ function forYouTab() {
   const s = D.mediaPicks;
   const busy = picks.busy;
   const sub = s.at
-    ? `${s.by === "claude" ? "Chosen by Claude" : "From your favourites"} from what you watched · ${whenLabel(s.at)}`
+    ? `${s.by === "claude" ? "Chosen by Bloom" : "From your favourites"} from what you watched · ${whenLabel(s.at)}`
     : "Films and series like the ones you finished.";
   const head = `<div class="mv-fy-h">
       <div><h2 class="mv-h">Picked for you</h2><p class="muted small">${esc(sub)}</p></div><span class="grow"></span>
       <button class="btn soft small" data-act="morePicks" ${busy ? "disabled" : ""}>${busy === "more" ? `<span class="nb-spin small"></span> Choosing…` : `${icon("spark", 15)} Propose more`}</button>
     </div>`;
   const working = busy === "fresh"
-    ? `<div class="pl-working mv-working" role="status"><span class="nb-spin small" aria-hidden="true"></span><span>Claude is choosing films and series for you… This takes a minute.</span></div>` : "";
+    ? `<div class="pl-working mv-working" role="status"><span class="nb-spin small" aria-hidden="true"></span><span>Bloom is choosing films and series for you… This takes a minute.</span></div>` : "";
   const note = picks.note && !busy ? `<p class="muted small mv-note">${esc(picks.note)}</p>` : "";
   const err = picks.error && !busy ? errorCard(picks.error, "retryPicks") : "";
   const body = s.items.length

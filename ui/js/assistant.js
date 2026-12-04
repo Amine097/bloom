@@ -1,6 +1,6 @@
-// Asks the assistant on this Mac, with her own account: Claude Code (the `claude` CLI) or Codex
-// (OpenAI's `codex` CLI). Only one ready → that one; both → Claude, and Codex while Claude's usage
-// limit lasts (see assistant-core.js). Also sets them up: status, install, sign-in. In the app the
+// Asks the assistant on this Mac, with her own account: ChatGPT (OpenAI's `codex` CLI) or Claude Code
+// (the `claude` CLI). Only one ready → that one; both → ChatGPT, and Claude when it fails or while its
+// usage limit lasts (see assistant-core.js). Also sets them up: status, install, sign-in. In the app the
 // native shell runs the CLIs; in the browser preview, scripts/preview.mjs answers the status and
 // the questions, and setting up is app-only.
 import { pdfBlob } from "./files.js";
@@ -8,16 +8,16 @@ import { toast } from "./ui.js";
 import {
   NAMES, adaptPrompt, checkAnswer, isUsageLimit, limitResetsAt, mergeStatus, runnerFor, isReady, fakeStatus,
 } from "./assistant-core.js";
-import { inlinePdfText } from "./pdftext-core.js";
+import { inlinePdfText, INLINED } from "./pdftext-core.js";
 
 const tauri = window.__TAURI__;
 
-const NO_ASSISTANT = "No assistant is set up on this Mac yet. Set up Claude or Codex in Settings, then try again.";
-const NO_CODEX = "Codex is not set up on this Mac yet. Set it up in Settings, then try again.";
+const NO_ASSISTANT = "No assistant is set up on this Mac yet. Set up ChatGPT or Claude in Settings, then try again.";
+const NO_CODEX = "ChatGPT is not set up on this Mac yet. Set it up in Settings, then try again.";
 const APP_ONLY = "This only works in the installed app.";
 const NO_SERVER = "Could not reach the preview server. Is `npm run preview` still running?";
 
-/** Until when (ms) Claude's usage limit lasts; Bloom goes straight to Codex meanwhile. Not saved. */
+/** Until when (ms) ChatGPT's usage limit lasts; Bloom goes straight to Claude meanwhile. Not saved. */
 let limitedUntil = 0;
 /** The last merged status and when it was taken, so a run does not check it again at once. */
 let last = null, lastAt = 0;
@@ -104,23 +104,28 @@ async function statusForRun() {
 
 async function ask(pdfId, prompt, schemas = false) {
   const status = await statusForRun();
-  const who = runnerFor(status);
+  let who = runnerFor(status);
   if (!who) throw failure("no-claude");
   schemas = Boolean(pdfId && schemas);
   // the PDF's text goes in the prompt, so the assistant need not read the PDF first (with schemas
   // it still looks at every page, for the figures)
   if (pdfId) prompt = inlinePdfText(prompt, await pdfText(pdfId), { schemas });
+  // a PDF without text (scanned pages) has to be seen: Claude can, Codex in its sandbox cannot
+  if (pdfId && !prompt.includes(INLINED) && isReady(status?.claude)) who = "claude";
   const run = name => runOn(name, pdfId, adaptPrompt(prompt, name, Boolean(pdfId), { schemas }), schemas)
     .then(text => checkAnswer(text, name));
   try {
     return await run(who);
   } catch (e) {
-    if (who !== "claude" || !isUsageLimit(e?.message)) throw e;
-    // Claude's limit is reached: remember it, and ask Codex instead when it is ready
-    limitedUntil = limitResetsAt(e.message, new Date());
-    if (!isReady(status?.codex)) throw e;
-    toast(`${NAMES.claude} has reached its limit: using ${NAMES.codex} for now`);
-    return await run("codex");
+    if (who !== "codex") throw e;
+    // ChatGPT's limit is reached: remember it, so the next requests go straight to Claude
+    const limit = isUsageLimit(e?.message);
+    if (limit) limitedUntil = limitResetsAt(e.message, new Date());
+    // whatever went wrong, Claude answers instead when it is ready (or when that is not known)
+    if (status && !isReady(status.claude)) throw e;
+    console.warn(e);
+    if (status) toast(limit ? `${NAMES.codex} has reached its limit: using ${NAMES.claude} for now` : `${NAMES.codex} could not answer: asking ${NAMES.claude}`);
+    return await run("claude");
   }
 }
 
@@ -158,7 +163,7 @@ async function rawStatus(who) {
  */
 export async function assistantStatus() {
   // Dev aid for the preview, see fakeStatus() in assistant-core.js: e.g.
-  // localStorage.bloom_fake_assistant = "limited/ready" shows that state without asking the server
+  // localStorage.bloom_fake_assistant = "ready/limited" shows that state without asking the server
   // (and runs then go where that state sends them).
   let fake = null;
   if (!tauri) {

@@ -130,7 +130,7 @@ export function parsePicks(reply, candidates, count = PICKS) {
     if (!title || ideas.length >= IDEAS_MAX) continue;
     ideas.push({ title, year: Number(i.year) || null, type: i.type === "tv" ? "tv" : "movie", why: clip(i.why, 180) });
   }
-  if (!picks.length && !ideas.length) throw new Error("Claude's suggestions could not be read. Try again.");
+  if (!picks.length && !ideas.length) throw new Error("The suggestions could not be read. Try again.");
   return { picks, ideas };
 }
 

@@ -65,7 +65,7 @@ async function planWeek({ note = "", auto = false } = {}) {
       }
     } else if (s && !s.loggedIn) {
       setup = s.installed ? "signedout" : "missing";
-      toast(setup === "missing" ? "Claude is not set up on this Mac yet." : "Claude is not signed in.", "error");
+      toast(setup === "missing" ? "No assistant is set up on this Mac yet." : "You are not signed in to ChatGPT or Claude.", "error");
       return;
     }
     if (s) setup = null;
@@ -124,7 +124,7 @@ function goalRow(g, weekEnd) {
 
 function noteForm(label, hint) {
   return `<form class="pl-ask" data-submit="plan">
-      <label class="field"><span>Anything Claude should know?</span>
+      <label class="field"><span>Anything Bloom should know?</span>
         <textarea name="note" rows="2" data-input="note" placeholder="e.g. I am away Thursday and Friday · focus on Pharma">${esc(view.note)}</textarea></label>
       <div class="pl-ask-f"><span class="muted small">${hint}</span><span class="grow"></span>
         <button class="btn primary" ${busy ? "disabled" : ""}>${icon("spark", 16)} ${label}</button></div>
@@ -132,15 +132,15 @@ function noteForm(label, hint) {
 }
 
 const working = () => `<div class="pl-working" role="status"><span class="nb-spin small" aria-hidden="true"></span>
-    <span>Claude is planning your week… This takes a minute or two; you can keep using Bloom.</span></div>`;
+    <span>Bloom is planning your week… This takes a minute or two; you can do something else meanwhile.</span></div>`;
 
 function setupCard() {
   if (!setup) return "";
   return `<section class="card pl-warn"><div class="card-b">
-      <p><b>${setup === "missing" ? "Claude is not set up yet." : "Claude is not signed in."}</b></p>
+      <p><b>${setup === "missing" ? "No assistant is set up yet." : "You are not signed in."}</b></p>
       <p class="muted">${setup === "missing"
-        ? "The Planner uses Claude, with your own Claude account, to plan your week. Setting it up takes a minute, in Settings."
-        : "The Planner uses Claude with your own Claude account. Sign in once in Settings, then plan your week here."}</p>
+        ? "The Planner uses ChatGPT or Claude, with your own account, to plan your week. Setting it up takes a minute, in Settings."
+        : "The Planner uses ChatGPT or Claude with your own account. Sign in once in Settings, then plan your week here."}</p>
       <div class="btns"><button class="btn primary small" data-act="goSettings">Set up in Settings</button></div>
     </div></section>`;
 }
@@ -172,8 +172,8 @@ export function render() {
         <div class="card-b">
           <div class="pl-empty-ic">${icon("spark", 30)}</div>
           <h2>No plan for this week yet</h2>
-          <p class="muted">Claude looks at this week's lectures, the ones you have not seen yet, your recalls, deadlines and to-dos, and writes a short list of goals to reach by Sunday. Each Monday it does this by itself.</p>
-          ${busy ? working() : noteForm("Plan my week", "Runs on your own Claude account.")}
+          <p class="muted">Bloom looks at this week's lectures, the ones you have not seen yet, your recalls, deadlines and to-dos, and writes a short list of goals to reach by Sunday. Each Monday it does this by itself.</p>
+          ${busy ? working() : noteForm("Plan my week", "Runs on your own ChatGPT or Claude account.")}
         </div>
       </section>`;
   }
@@ -192,7 +192,7 @@ export function render() {
   }).join("");
 
   const old = !current ? `<div class="banner pl-old">
-      <span>${icon("cal", 16)} This is ${p.week === addDays(monday, -7) ? "last week's plan" : "the plan of an earlier week"} (${weekRange(p.week)}).${busy ? " Claude is planning this week." : ""}</span>
+      <span>${icon("cal", 16)} This is ${p.week === addDays(monday, -7) ? "last week's plan" : "the plan of an earlier week"} (${weekRange(p.week)}).${busy ? " Bloom is planning this week." : ""}</span>
       ${busy ? "" : `<button class="btn primary small" data-act="replan">Plan this week</button>`}
     </div>` : "";
 
@@ -210,7 +210,7 @@ export function render() {
     ${busy ? `<section class="card pl-ask-card"><div class="card-b">${working()}</div></section>` : ""}
     ${groups}
     ${busy ? "" : `<section class="card pl-ask-card"><div class="card-h"><h3>Plan again</h3></div><div class="card-b">
-      ${noteForm("Plan again", "Claude makes a fresh plan from what is left of the week.")}
+      ${noteForm("Plan again", "Bloom makes a fresh plan from what is left of the week.")}
     </div></section>`}`;
 }
 

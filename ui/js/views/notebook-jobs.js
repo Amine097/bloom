@@ -70,7 +70,7 @@ export function notesToggle(srcs) {
   const on = usingNotes();
   const stats = notesStats(D.slideNotes, D.pdfMarks, srcs);
   const some = hasNotes(stats);
-  const what = "Claude also gets your notes, highlights and text boxes on the slides, gives more weight to what you marked, and may ask about what your notes add";
+  const what = "Bloom also gets your notes, highlights and text boxes on the slides, gives more weight to what you marked, and may ask about what your notes add";
   return `<span class="nb-mine ${some ? "" : "quiet"}">
       <span class="nb-seg"><button type="button" class="nb-seg-b nb-mine-b ${on ? "on" : ""}" role="switch" aria-checked="${on}" data-act="nbNotes" title="${esc(what)}"><i class="nb-knob" aria-hidden="true"></i>Use my notes</button></span>
       <small class="nb-seg-hint">${esc(notesSummary(stats))}</small>
@@ -132,7 +132,7 @@ export async function sortByTheme(src, what, items) {
 export const isSorting = (src, what) => running.has(`${src}:themes-${what}`);
 
 /** How long a generation takes, for the waiting messages. */
-export const takesAbout = schemas => (schemas ? "This takes several minutes: Claude reads every slide, diagrams included." : "This usually takes a minute or two.");
+export const takesAbout = schemas => (schemas ? "This takes several minutes: Bloom reads every slide, diagrams included." : "This usually takes a minute or two.");
 /** null, "missing" or "signedout": the Notebook shows a card that sends her to Settings. */
 export const setupNeeded = () => setup;
 export const refreshIfHere = () => { if (document.getElementById("main")?.dataset.view === "notebook") app.refresh(); };
@@ -163,7 +163,7 @@ async function track(key, schemas, work) {
   } catch (e) {
     if (e?.code === "no-claude" || e?.code === "no-codex") {
       setup = "missing";
-      toast(e.code === "no-codex" ? "Codex is not installed on this Mac." : "No assistant (Claude or Codex) is installed on this Mac.", "error");
+      toast(e.code === "no-codex" ? "ChatGPT is not set up on this Mac." : "No assistant (ChatGPT or Claude) is set up on this Mac.", "error");
     } else toast(e?.message || String(e), "error");
     return false;
   } finally {

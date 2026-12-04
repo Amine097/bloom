@@ -1,7 +1,7 @@
 //! Native shell for Bloom. The interface (ui/) does all the work; this side only owns the data
 //! file (load, atomic save, one backup per day, export to the Downloads folder, where annotated
 //! PDFs are saved too), the lecture PDFs stored beside it in `pdfs/`, turning slides into PDFs
-//! with Keynote, and running the assistants' CLIs: Claude Code, and Codex as its backup (install,
+//! with Keynote, and running the assistants' CLIs: Codex, and Claude Code as its backup (install,
 //! sign-in, asking), and the requests of the Movies & series page to her Jellyfin and Jellyseerr
 //! (and starting her Jellyfin app, which Play then drives through the server).
 
@@ -1071,7 +1071,7 @@ async fn claude_login_terminal() -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-// ---- Codex (OpenAI's CLI), the backup assistant: asking, status, install, sign-in
+// ---- Codex (OpenAI's CLI, her ChatGPT account), the first assistant asked: asking, status, install, sign-in
 
 /// Same flags as CODEX_ARGS in ui/js/assistant-core.js (used by the browser preview): the prompt on
 /// stdin, events as JSON lines, nothing saved, her own config and rules ignored, read-only.

@@ -101,7 +101,7 @@ const pageNo = v => {
 export function parseChat(text) {
   const r = extractJson(text);
   const answer = typeof r.answer === "string" ? r.answer.replace(/\r\n?/g, "\n").trim() : "";
-  if (!answer) throw new Error("Claude's answer was empty. Try again.");
+  if (!answer) throw new Error("The answer was empty. Try again.");
   const raw = Array.isArray(r.pages) ? r.pages : r.pages == null ? [] : [r.pages];
   const pages = [...new Set(raw.map(pageNo).filter(n => n !== null))].slice(0, PAGES_MAX);
   return { answer, pages };

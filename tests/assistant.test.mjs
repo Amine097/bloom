@@ -10,15 +10,15 @@ const ready = { installed: true, loggedIn: true };
 const signedOut = { installed: true, loggedIn: false };
 const missing = { installed: false };
 
-test("the choice: only one ready → that one; both → Claude, or Codex while Claude's limit lasts", () => {
+test("the choice: only one ready → that one; both → ChatGPT, or Claude while ChatGPT's limit lasts", () => {
   const now = 1_000_000;
   assert.deepEqual(chooseAssistant(ready, missing, 0, now), { use: "claude", reason: "only" });
   assert.deepEqual(chooseAssistant(signedOut, ready, 0, now), { use: "codex", reason: "only" });
-  assert.deepEqual(chooseAssistant(ready, ready, 0, now), { use: "claude", reason: "both" });
-  assert.deepEqual(chooseAssistant(ready, ready, now + 1, now), { use: "codex", reason: "limit" });
-  assert.deepEqual(chooseAssistant(ready, ready, now, now), { use: "claude", reason: "both" }, "the limit is over");
-  // Claude limited but Codex not ready: Claude still runs and shows its own limit message
-  assert.deepEqual(chooseAssistant(ready, signedOut, now + 1, now), { use: "claude", reason: "only" });
+  assert.deepEqual(chooseAssistant(ready, ready, 0, now), { use: "codex", reason: "both" });
+  assert.deepEqual(chooseAssistant(ready, ready, now + 1, now), { use: "claude", reason: "limit" });
+  assert.deepEqual(chooseAssistant(ready, ready, now, now), { use: "codex", reason: "both" }, "the limit is over");
+  // ChatGPT limited but Claude not ready: ChatGPT still runs and shows its own limit message
+  assert.deepEqual(chooseAssistant(signedOut, ready, now + 1, now), { use: "codex", reason: "only" });
   assert.deepEqual(chooseAssistant(signedOut, missing, 0, now), { use: null, reason: "none" });
   assert.deepEqual(chooseAssistant({ installed: false, loggedIn: true }, missing), { use: null, reason: "none" });
 });
@@ -34,6 +34,8 @@ test("real-looking usage-limit messages are recognised", () => {
     "Claude Code: Claude AI usage limit reached|1736323200",
     "Claude usage limit reached. Your limit will reset at 1am (Europe/Zurich).",
     "You've reached your usage limit for this period.",
+    "Codex: You've hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at 3:05 PM.",
+    "Codex: Quota exceeded. Check your plan and billing details.",
   ]) assert.ok(isUsageLimit(m), m);
 });
 
@@ -63,6 +65,8 @@ test("the reset time is read from the message, in local time", () => {
   assert.equal(limitResetsAt("resets Fri 9am", now), at(2026, 10, 20, 9, 0), "today's 9am is past: next week");
   assert.equal(limitResetsAt("Weekly limit reached ∙ resets Nov 17, 3pm", now), at(2026, 10, 17, 15, 0));
   assert.equal(limitResetsAt("Your limit will reset at 23:00", now), at(2026, 10, 13, 23, 0));
+  assert.equal(limitResetsAt("Codex: You've hit your usage limit. Try again at Nov 14th, 2026 1:00 AM.", now), at(2026, 10, 14, 1, 0));
+  assert.equal(limitResetsAt("You've hit your usage limit. Upgrade to Plus, or try again at 11:05 PM.", now), at(2026, 10, 13, 23, 5));
   const epoch = Math.floor(now.getTime() / 1000) + 3600;
   assert.equal(limitResetsAt(`Claude AI usage limit reached|${epoch}`, now), epoch * 1000);
 });
@@ -83,17 +87,17 @@ test("the merged status keeps installed / loggedIn as 'at least one' and says wh
   const both = mergeStatus(claude, codex, 0, now);
   assert.equal(both.installed, true);
   assert.equal(both.loggedIn, true);
-  assert.equal(both.use, "claude");
-  assert.equal(both.email, "s@x.ch");
-  assert.equal(both.plan, "pro");
+  assert.equal(both.use, "codex");
+  assert.equal(both.email, null, "only Claude tells it");
   assert.equal(both.limitedUntil, null);
   assert.deepEqual(both.codex, { installed: true, loggedIn: true, method: "ChatGPT" });
 
   const limited = mergeStatus(claude, codex, now + 10, now);
-  assert.equal(limited.use, "codex");
+  assert.equal(limited.use, "claude");
   assert.equal(limited.reason, "limit");
   assert.equal(limited.limitedUntil, now + 10);
-  assert.equal(limited.email, null);
+  assert.equal(limited.email, "s@x.ch");
+  assert.equal(limited.plan, "pro");
 
   const none = mergeStatus({ installed: false }, { installed: true, loggedIn: false }, 0, now);
   assert.deepEqual([none.installed, none.loggedIn, none.use], [true, false, null]);
@@ -110,9 +114,10 @@ test("the merged status keeps installed / loggedIn as 'at least one' and says wh
 });
 
 test("which assistant runs a request when none is ready", () => {
-  assert.equal(runnerFor(null), "claude");
-  assert.equal(runnerFor(mergeStatus(ready, ready)), "claude");
-  assert.equal(runnerFor(mergeStatus(signedOut, signedOut)), "claude");
+  assert.equal(runnerFor(null), "codex");
+  assert.equal(runnerFor(mergeStatus(ready, ready)), "codex");
+  assert.equal(runnerFor(mergeStatus(signedOut, signedOut)), "codex");
+  assert.equal(runnerFor(mergeStatus(signedOut, missing)), "claude");
   assert.equal(runnerFor(mergeStatus(missing, signedOut)), "codex");
   assert.equal(runnerFor(mergeStatus(missing, missing)), null);
 });
@@ -175,9 +180,9 @@ test("the preview's fake states", () => {
   assert.deepEqual([legacy.claude.installed, legacy.codex.installed], [false, false]);
   const out = fakeStatus("signedout");
   assert.deepEqual([out.claude.loggedIn, out.codex.loggedIn, out.codex.installed], [false, false, true]);
-  const lim = fakeStatus("limited/ready");
+  const lim = fakeStatus("ready/limited");
   assert.equal(lim.limited, true);
-  assert.equal(mergeStatus(lim.claude, lim.codex, 10, 0).use, "codex");
+  assert.equal(mergeStatus(lim.claude, lim.codex, 10, 0).use, "claude");
   const mix = fakeStatus("missing/ready");
   assert.equal(mergeStatus(mix.claude, mix.codex).use, "codex");
   assert.equal(fakeStatus("Ready/SignedOut").codex.loggedIn, false);

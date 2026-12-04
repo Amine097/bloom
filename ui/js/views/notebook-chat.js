@@ -85,13 +85,13 @@ function answerPart(id, x, busy) {
   }
   if (busy && asking.get(id) === x.id) {
     return `<div class="nba-a nba-wait" role="status"><span class="nb-spin small" aria-hidden="true"></span>
-      <span>Claude is reading the PDF…<br><span class="small muted">This usually takes under a minute. You can keep using Bloom meanwhile.</span></span></div>`;
+      <span>Bloom is reading the PDF…<br><span class="small muted">This usually takes under a minute. You can do something else meanwhile.</span></span></div>`;
   }
   const why = failed.get(x.id);
   return `<div class="nba-a nba-failed">
     <p>${why ? esc(why) : "This question did not get an answer."}</p>
     <div class="nba-foot">
-      <button type="button" class="btn soft small" data-act="chatRetry" data-ex="${esc(x.id)}" ${busy ? 'disabled title="Claude is answering another question"' : ""}>${icon("repeat", 15)} Try again</button>
+      <button type="button" class="btn soft small" data-act="chatRetry" data-ex="${esc(x.id)}" ${busy ? 'disabled title="Bloom is answering another question"' : ""}>${icon("repeat", 15)} Try again</button>
       <span class="grow"></span>
       <button type="button" class="iconbtn" data-act="chatDelete" data-ex="${esc(x.id)}" title="Delete this question" aria-label="Delete this question">${icon("trash", 15)}</button>
     </div>
@@ -106,7 +106,7 @@ const exchange = (id, x, busy) => `<div class="nba-ex">
 function emptyState() {
   return `<div class="empty nb-wait nba-empty">
     <p class="lead">Ask anything about this lecture.</p>
-    <p class="small">Claude answers from the PDF only, and shows the pages the answer comes from. Ask in any language.</p>
+    <p class="small">Bloom answers from the PDF only, and shows the pages the answer comes from. Ask in any language.</p>
     <div class="nba-suggest">${SUGGESTIONS.map((s, k) => `<button type="button" class="chip" data-act="chatSuggest" data-k="${k}">${esc(s)}</button>`).join("")}</div>
   </div>`;
 }
@@ -125,7 +125,7 @@ function render(id) {
       <form class="nba-ask" data-submit="chatSend">
         <textarea class="nba-input" name="q" rows="2" maxlength="${Q_MAX}" data-input="chatDraft" placeholder="Ask anything about this lecture" aria-label="Your question about this lecture">${esc(draft)}</textarea>
         <div class="nba-bar">
-          <span class="small muted">${busy ? "Claude is answering. You can type your next question meanwhile." : "Enter to send · Shift+Enter for a new line"}</span>
+          <span class="small muted">${busy ? "Bloom is answering. You can type your next question meanwhile." : "Enter to send · Shift+Enter for a new line"}</span>
           <span class="grow"></span><span class="small muted nba-count">${countText(draft.length)}</span>
           <button type="submit" class="btn primary" ${busy ? "disabled" : ""}>Send</button>
         </div>
@@ -156,7 +156,7 @@ function ask(id, exId) {
     x.a = r.answer;
     x.pages = r.pages;
     toNewest = true;
-    return lookingAt(id) ? "" : `Claude answered your question about "${now.title}" 🌸`;
+    return lookingAt(id) ? "" : `Bloom answered your question about "${now.title}" 🌸`;
   }).then(() => { if (asking.get(id) === exId) asking.delete(id); });
 }
 
@@ -164,7 +164,7 @@ function send(id, text) {
   if (!id || !D.items[id]?.pdf) return;
   const q = cleanQuestion(text);
   if (!q) return;
-  if (isRunning(id, KIND)) { toast("Claude is still answering your last question."); return; }
+  if (isRunning(id, KIND)) { toast("Bloom is still answering your last question."); return; }
   const nb = (D.notebook[id] ??= {});
   const x = { id: uid(), q, a: null, pages: [], at: today() };
   nb.chat = addExchange(chatOf(nb), x);
@@ -184,7 +184,7 @@ if (hasDom) {
     if (e.key !== "Enter" || e.shiftKey || e.altKey || e.isComposing || e.keyCode === 229) return;
     e.preventDefault();
     const id = lectureOf(box);
-    if (isRunning(id, KIND)) { toast("Claude is still answering your last question."); return; }
+    if (isRunning(id, KIND)) { toast("Bloom is still answering your last question."); return; }
     send(id, box.value);
   });
 }
@@ -208,7 +208,7 @@ export const chatTab = {
     },
     chatRetry: el => {
       const id = lectureOf(el);
-      if (isRunning(id, KIND)) { toast("Claude is still answering another question."); return; }
+      if (isRunning(id, KIND)) { toast("Bloom is still answering another question."); return; }
       ask(id, el.dataset.ex);
     },
     chatDelete: el => {

@@ -231,7 +231,7 @@ const text = v => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
 export function parsePlan(reply, input) {
   const p = extractJson(reply);
   const known = candidates(input);
-  if (!Array.isArray(p.goals)) fail("Claude's plan has no goals. Try again.");
+  if (!Array.isArray(p.goals)) fail("The plan has no goals. Try again.");
   const out = [];
   const seen = new Map();
   for (const g of p.goals) {
@@ -254,7 +254,7 @@ export function parsePlan(reply, input) {
     seen.set(key, goal);
     out.push(goal);
   }
-  if (!out.length) fail("Claude's plan had no goals Bloom could use. Try again.");
+  if (!out.length) fail("The plan had no goals Bloom could use. Try again.");
   const goals = out
     .map((g, i) => ({ g, i }))
     .sort((a, b) => PRIORITIES.indexOf(a.g.priority) - PRIORITIES.indexOf(b.g.priority) || a.i - b.i)

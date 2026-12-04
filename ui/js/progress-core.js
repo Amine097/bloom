@@ -205,6 +205,21 @@ export function perWeek(rows, today, weeks, fields) {
   return out;
 }
 
+/**
+ * How far the lectures are: { total, left, seen, quizzed, recall1, recall2 }, each step as
+ * { n, week } (lectures that did it, and how many of them since Monday). A lecture counts in every
+ * step it did, so one at recall 2 is also seen; `left` are those not seen yet.
+ */
+export function lectureSteps(lectures, today) {
+  const from = monday(today);
+  const step = field => {
+    const days = lectures.map(l => l[field]).filter(Boolean);
+    return { n: days.length, week: days.filter(d => d >= from && d <= today).length };
+  };
+  const seen = step("seenAt");
+  return { total: lectures.length, left: lectures.length - seen.n, seen, quizzed: step("quizzedAt"), recall1: step("recall1At"), recall2: step("recall2At") };
+}
+
 /** The days of the `weeks` weeks ending with the week of `today`, Monday first: [[date | null] x 7]; days after today are null. */
 export function calendar(today, weeks) {
   const first = addDays(monday(today), -7 * (weeks - 1));

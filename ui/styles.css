@@ -1080,6 +1080,12 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 700; colo
 .pg-facts > div { background: var(--surface-2); border-radius: 16px; padding: 10px 14px; display: grid; gap: 1px; }
 .pg-facts b { font-size: 20px; line-height: 1.2; }
 .pg-facts span { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.pg-lectures { margin-bottom: 20px; }
+.pg-lectures .pg-facts { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.pg-lectures .pg-facts small { font-size: 14px; color: var(--muted); }
+@media (max-width: 900px) { .pg-lectures .pg-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.pg-steps { padding: 8px 24px 2px; }
+.pg-lectures .legend { flex-wrap: wrap; }
 .pg-cchart { height: 220px; padding-top: 14px; }
 .key.pg-seen, .b.pg-seen { background: var(--series-taught); }
 .key.pg-knew, .b.pg-knew { background: var(--series-seen); }
