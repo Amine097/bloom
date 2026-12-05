@@ -25,17 +25,17 @@ const POLL_FOR_MS = 5 * 60_000;
 const COPY = {
   claude: {
     title: "Claude · backup",
-    setup: "Claude writes your fiches and reads the figures (\"With schemas\"), and takes over when ChatGPT cannot answer or has reached its usage limit. It needs a small helper from Anthropic, installed once.",
+    setup: "Claude takes over when ChatGPT cannot answer or has reached its usage limit. It needs a small helper from Anthropic, installed once.",
     signin: "Bloom uses Claude with your own Claude account. Sign in once and it stays signed in.",
     browser: "Your browser has opened. Sign in to Claude there, then come back here.",
-    ready: "Claude writes your fiches and reads the figures (\"With schemas\"), and takes over when ChatGPT cannot answer or has reached its usage limit, with your own Claude account.",
+    ready: "Claude takes over when ChatGPT cannot answer or has reached its usage limit, with your own Claude account.",
   },
   codex: {
     title: "ChatGPT",
-    setup: "Bloom uses ChatGPT first to write study guides, quizzes, flashcards and your weekly plan. It needs a small helper from OpenAI (Codex), installed once.",
+    setup: "Bloom uses ChatGPT first to write study guides, quizzes, flashcards, fiches and your weekly plan. It needs a small helper from OpenAI (Codex), installed once.",
     signin: "Bloom uses ChatGPT with your own ChatGPT account. Sign in once and it stays signed in.",
     browser: "Your browser has opened. Sign in with your ChatGPT account there, then come back here.",
-    ready: "Study guides, quizzes, flashcards and the weekly plan are written by ChatGPT, with your own ChatGPT account.",
+    ready: "Study guides, quizzes, flashcards, fiches and the weekly plan are written by ChatGPT, with your own ChatGPT account.",
   },
 };
 

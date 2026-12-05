@@ -201,8 +201,80 @@ fn read_pdf(app: AppHandle, id: String) -> Result<tauri::ipc::Response, String> 
 fn delete_pdf(app: AppHandle, id: String) -> Result<(), String> {
     let file = pdf_path(&app, &id)?;
     let _ = fs::remove_file(file.with_extension("txt")); // its text, see pdf_text
+    if let Ok(dir) = sheets_dir(&id) {
+        let _ = fs::remove_dir_all(dir); // its pictures, see save_sheet
+    }
     if file.exists() {
         fs::remove_file(&file).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Where the pictures of a PDF's pages are kept for Codex, which cannot open a PDF: a temporary
+/// folder, drawn again when macOS has emptied it. Holds 001.jpg, 002.jpg...
+fn sheets_dir(id: &str) -> Result<PathBuf, String> {
+    if id.is_empty() || id.len() > 40 || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("invalid file id".into());
+    }
+    Ok(std::env::temp_dir().join("bloom-sheets").join(id))
+}
+
+/// The pictures of a PDF's pages, in order; empty unless the whole set is there (the file `count`,
+/// written with the last one, says how many there are).
+fn sheet_files(id: &str) -> Vec<PathBuf> {
+    let Ok(dir) = sheets_dir(id) else {
+        return Vec::new();
+    };
+    let count: usize = fs::read_to_string(dir.join("count"))
+        .ok()
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(0);
+    let files: Vec<PathBuf> = (1..=count).map(|n| dir.join(format!("{n:03}.jpg"))).collect();
+    if files.iter().all(|f| f.is_file()) {
+        files
+    } else {
+        Vec::new()
+    }
+}
+
+#[tauri::command]
+fn sheets_ready(id: String) -> bool {
+    !sheet_files(&id).is_empty()
+}
+
+/// A header of a raw request, as a number from 1 to 9999.
+fn header_number(request: &tauri::ipc::Request<'_>, name: &str) -> Result<u32, String> {
+    request
+        .headers()
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<u32>().ok())
+        .filter(|n| (1..=9999).contains(n))
+        .ok_or_else(|| format!("invalid {name}"))
+}
+
+/// Keeps one picture of a PDF's pages (drawn by ui/js/page-images.js): the raw request body is the
+/// JPEG; headers `x-pdf-id`, `x-sheet` (its number, from 1) and `x-sheets` (how many there will be).
+#[tauri::command]
+fn save_sheet(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected the picture".into());
+    };
+    let id = request
+        .headers()
+        .get("x-pdf-id")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(|| "missing file id".to_string())?;
+    let sheet = header_number(&request, "x-sheet")?;
+    let sheets = header_number(&request, "x-sheets")?;
+    let dir = sheets_dir(id)?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    if sheet == 1 {
+        let _ = fs::remove_file(dir.join("count"));
+    }
+    fs::write(dir.join(format!("{sheet:03}.jpg")), bytes).map_err(|e| e.to_string())?;
+    if sheet == sheets {
+        fs::write(dir.join("count"), sheets.to_string()).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -1073,8 +1145,9 @@ async fn claude_login_terminal() -> Result<(), String> {
 
 // ---- Codex (OpenAI's CLI, her ChatGPT account), the first assistant asked: asking, status, install, sign-in
 
-/// Same flags as CODEX_ARGS in ui/js/assistant-core.js (used by the browser preview): the prompt on
-/// stdin, events as JSON lines, nothing saved, her own config and rules ignored, read-only.
+/// Same flags as CODEX_BASE in ui/js/assistant-core.js (used by the browser preview): events as JSON
+/// lines, nothing saved, her own config and rules ignored. The sandbox, the effort, the pictures and
+/// "-" (the prompt on stdin) are added by each caller.
 const CODEX_ARGS: &[&str] = &[
     "exec",
     "--json",
@@ -1084,11 +1157,8 @@ const CODEX_ARGS: &[&str] = &[
     "--skip-git-repo-check",
     "--ignore-user-config",
     "--ignore-rules",
-    "--sandbox",
-    "read-only",
     "-c",
     "approval_policy=never",
-    "-",
 ];
 
 /// The pid of the running `codex login`, so the sign-in can be cancelled.
@@ -1186,28 +1256,36 @@ fn read_codex_login(status: ExitStatus, out: &[u8], err: &[u8]) -> serde_json::V
 }
 
 /// Runs Codex like `ask_claude` runs Claude Code. "no-codex" means the CLI could not be found.
-/// With `schemas` it thinks harder (as CODEX_SCHEMAS_ARGS in ui/js/assistant-core.js) and has longer.
+/// With `schemas` it has longer.
+/// `pictures`: the PDF's pages are sent along as pictures (save_sheet), as it cannot open a PDF.
 #[tauri::command]
 async fn ask_codex(
     app: AppHandle,
     pdf_id: Option<String>,
     prompt: String,
     schemas: Option<bool>,
+    pictures: Option<bool>,
 ) -> Result<String, String> {
     let schemas = schemas.unwrap_or(false) && pdf_id.is_some();
+    let sheets: Vec<PathBuf> = match (&pdf_id, pictures) {
+        (Some(id), Some(true)) => sheet_files(id),
+        _ => Vec::new(),
+    };
+    if pictures == Some(true) && sheets.is_empty() {
+        return Err("The pictures of the slides are missing. Try again.".into());
+    }
     let (dir, prompt) = ask_place(&app, pdf_id, prompt)?;
     tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
         let bin = find_codex().ok_or_else(|| "no-codex".to_string())?;
-        let mut args: Vec<&str> = CODEX_ARGS.to_vec();
-        if schemas {
-            // before the final "-" (the prompt on stdin)
-            let at = args.len() - 1;
-            args.insert(at, "model_reasoning_effort=high");
-            args.insert(at, "-c");
-        }
-        let (timeout, words) = ask_limit(schemas);
+        let (timeout, words) = ask_limit(schemas || !sheets.is_empty());
         let mut cmd = Command::new(&bin);
-        cmd.args(&args).current_dir(&dir).env("PATH", child_path(&bin));
+        cmd.args(CODEX_ARGS)
+            .args(["--sandbox", "read-only", "-c", "model_reasoning_effort=high"]);
+        for sheet in &sheets {
+            cmd.arg("-i").arg(sheet);
+        }
+        // the prompt comes on stdin
+        cmd.args(["--", "-"]).current_dir(&dir).env("PATH", child_path(&bin));
         match run_with_timeout(cmd, prompt.as_bytes(), timeout) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("no-codex".into()),
             Err(e) => Err(format!("Could not start Codex: {e}")),
@@ -1326,7 +1404,7 @@ async fn codex_login_terminal() -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-// ---- fiches: Claude Code writes a study sheet into a folder of its own, fiches/<id>/ beside the
+// ---- fiches: Codex, or Claude Code, writes a study sheet into a folder of its own, fiches/<id>/ beside the
 // data file (slides/KEY.pdf and slides/KEY.txt copied in by fiche_prepare; Claude writes ch*.html,
 // front.html, plan.md and progress.json). A run lasts up to 3 hours and goes on in the background;
 // the interface asks for its status. Same as /api/fiche/* of scripts/preview.mjs.
@@ -1352,9 +1430,25 @@ const FICHE_ARGS: &[&str] = &[
 ];
 const FICHE_TIMEOUT: Duration = Duration::from_secs(3 * 60 * 60);
 
+/// What Codex gets after CODEX_ARGS for a fiche, as CODEX_FICHE_ARGS in ui/js/assistant-core.js: it
+/// may write, but only in its working folder (the fiche's).
+const CODEX_FICHE_ARGS: &[&str] = &[
+    "--sandbox",
+    "workspace-write",
+    "-c",
+    "sandbox_workspace_write.exclude_slash_tmp=true",
+    "-c",
+    "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+    "-c",
+    "model_reasoning_effort=high",
+    "-",
+];
+
 /// What Bloom knows of a fiche's run since it started.
 #[derive(Default)]
 struct FicheRun {
+    /// Codex writes it (else Claude Code)
+    codex: bool,
     running: bool,
     pid: Option<u32>,
     cancelled: bool,
@@ -1427,12 +1521,58 @@ async fn fiche_prepare(app: AppHandle, id: String, lectures: Vec<serde_json::Val
     .map_err(|e| e.to_string())?
 }
 
-/// Runs Claude Code in the fiche's folder with `prompt` on stdin, until it ends, is stopped
-/// (fiche_cancel) or runs past FICHE_TIMEOUT. Returns Claude's final text.
-fn run_fiche(id: &str, dir: &Path, prompt: &str) -> Result<String, String> {
-    let bin = find_claude().ok_or_else(|| "no-claude".to_string())?;
-    let mut child = Command::new(&bin)
-        .args(FICHE_ARGS)
+/// How many pictures of lecture `key`'s slides are in the fiche's folder (slides/KEY/p001.jpg...).
+/// They are for Codex, which cannot open a PDF; the interface draws them (fiche_save_picture).
+#[tauri::command]
+fn fiche_pictures(app: AppHandle, id: String, key: String) -> Result<u32, String> {
+    if !is_fiche_key(&key) {
+        return Err("invalid lecture key".into());
+    }
+    let dir = fiche_dir(&app, &id)?.join("slides").join(&key);
+    let mut count: u32 = 0;
+    while dir.join(format!("p{:03}.jpg", count + 1)).is_file() {
+        count += 1;
+    }
+    Ok(count)
+}
+
+/// Keeps the picture of one slide: the raw request body is the JPEG; headers `x-fiche-id`, `x-key`
+/// and `x-page`.
+#[tauri::command]
+fn fiche_save_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected the picture".into());
+    };
+    let text = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string()
+    };
+    let key = text("x-key");
+    if !is_fiche_key(&key) {
+        return Err("invalid lecture key".into());
+    }
+    let page = header_number(&request, "x-page")?;
+    let dir = fiche_dir(&app, &text("x-fiche-id"))?.join("slides").join(&key);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::write(dir.join(format!("p{page:03}.jpg")), bytes).map_err(|e| e.to_string())
+}
+
+/// Runs Codex or Claude Code in the fiche's folder with `prompt` on stdin, until it ends, is stopped
+/// (fiche_cancel) or runs past FICHE_TIMEOUT. Returns its final text.
+fn run_fiche(id: &str, dir: &Path, prompt: &str, codex: bool) -> Result<String, String> {
+    let (missing, name) = if codex { ("no-codex", "ChatGPT") } else { ("no-claude", "Claude") };
+    let bin = if codex { find_codex() } else { find_claude() }.ok_or_else(|| missing.to_string())?;
+    let mut cmd = Command::new(&bin);
+    if codex {
+        cmd.args(CODEX_ARGS).args(CODEX_FICHE_ARGS);
+    } else {
+        cmd.args(FICHE_ARGS);
+    }
+    let mut child = cmd
         .current_dir(dir)
         .env("PATH", child_path(&bin))
         .stdin(Stdio::piped())
@@ -1441,9 +1581,9 @@ fn run_fiche(id: &str, dir: &Path, prompt: &str) -> Result<String, String> {
         .spawn()
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                "no-claude".to_string()
+                missing.to_string()
             } else {
-                format!("Could not start Claude Code: {e}")
+                format!("Could not start {name}: {e}")
             }
         })?;
     if let Ok(mut runs) = fiche_runs().lock() {
@@ -1481,18 +1621,24 @@ fn run_fiche(id: &str, dir: &Path, prompt: &str) -> Result<String, String> {
         if started.elapsed() > FICHE_TIMEOUT {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("Claude took longer than 3 hours and was stopped.".into());
+            return Err(format!("{name} took longer than 3 hours and was stopped."));
         }
         thread::sleep(Duration::from_millis(500));
     };
     let out = out_reader.join().unwrap_or_default();
     let err = err_reader.join().unwrap_or_default();
-    read_envelope(status, &out, &err)
+    if codex {
+        read_codex_events(status, &out, &err)
+    } else {
+        read_envelope(status, &out, &err)
+    }
 }
 
-/// Starts Claude on `prompt` in the fiche's folder, in the background; fiche_status tells how it went.
+/// Starts `who` ("codex" or "claude") on `prompt` in the fiche's folder, in the background;
+/// fiche_status tells how it went.
 #[tauri::command]
-async fn fiche_start(app: AppHandle, id: String, prompt: String) -> Result<(), String> {
+async fn fiche_start(app: AppHandle, id: String, prompt: String, who: Option<String>) -> Result<(), String> {
+    let codex = who.as_deref() == Some("codex");
     let dir = fiche_dir(&app, &id)?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     {
@@ -1500,10 +1646,10 @@ async fn fiche_start(app: AppHandle, id: String, prompt: String) -> Result<(), S
         if runs.get(&id).map(|r| r.running).unwrap_or(false) {
             return Err("This fiche is already being written.".into());
         }
-        runs.insert(id.clone(), FicheRun { running: true, ..Default::default() });
+        runs.insert(id.clone(), FicheRun { codex, running: true, ..Default::default() });
     }
     thread::spawn(move || {
-        let outcome = run_fiche(&id, &dir, &prompt);
+        let outcome = run_fiche(&id, &dir, &prompt, codex);
         if let Ok(mut runs) = fiche_runs().lock() {
             let run = runs.entry(id).or_default();
             run.running = false;
@@ -1527,13 +1673,13 @@ async fn fiche_start(app: AppHandle, id: String, prompt: String) -> Result<(), S
     Ok(())
 }
 
-/// `{ running, result, error }` of the fiche's last run since Bloom started (all empty if none).
+/// `{ running, result, error, who }` of the fiche's last run since Bloom started (all empty if none).
 #[tauri::command]
 fn fiche_status(id: String) -> Result<serde_json::Value, String> {
     let runs = fiche_runs().lock().map_err(|_| "busy".to_string())?;
     Ok(match runs.get(&id) {
-        Some(run) => serde_json::json!({ "running": run.running, "result": run.result, "error": run.error }),
-        None => serde_json::json!({ "running": false, "result": null, "error": null }),
+        Some(run) => serde_json::json!({ "running": run.running, "result": run.result, "error": run.error, "who": if run.codex { "codex" } else { "claude" } }),
+        None => serde_json::json!({ "running": false, "result": null, "error": null, "who": null }),
     })
 }
 
@@ -1850,12 +1996,16 @@ pub fn run() {
             claude_login_cancel,
             claude_login_terminal,
             ask_codex,
+            save_sheet,
+            sheets_ready,
             codex_status,
             codex_install,
             codex_login,
             codex_login_cancel,
             codex_login_terminal,
             fiche_prepare,
+            fiche_pictures,
+            fiche_save_picture,
             fiche_start,
             fiche_status,
             fiche_cancel,

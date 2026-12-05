@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PDF_TOKEN, askTimeout, claudeArgs, readEnvelope } from "../ui/js/notebook-core.js";
-import { NAMES, codexArgs, readCodexEvents, readCodexLogin } from "../ui/js/assistant-core.js";
+import { NAMES, CODEX_FICHE_ARGS, codexArgs, readCodexEvents, readCodexLogin } from "../ui/js/assistant-core.js";
 import { FICHE_ARGS, FICHE_TIMEOUT_MS } from "../ui/js/fiches-core.js";
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "..", "ui");
@@ -75,12 +75,13 @@ const ASSISTANTS = {
 
 /**
  * Runs `who` ("claude" or "codex") in `cwd` with the prompt on stdin; resolves with its text.
- * `schemas`: more steps, effort and time, as ask_claude / ask_codex do in the native shell.
+ * `schemas`: more steps, effort and time, as ask_claude / ask_codex do in the native shell; `images`:
+ * the pictures sent along to Codex (longer too).
  */
-async function runAssistant(who, cwd, prompt, schemas = false) {
+async function runAssistant(who, cwd, prompt, schemas = false, images = []) {
   const { args, read } = ASSISTANTS[who];
-  const limit = askTimeout(schemas);
-  const r = await runCli(who, args(schemas), { cwd, input: prompt, timeoutMs: limit.ms });
+  const limit = askTimeout(schemas || images.length > 0);
+  const r = await runCli(who, args(schemas, images), { cwd, input: prompt, timeoutMs: limit.ms });
   if (r.missing) throw Object.assign(new Error(`no-${who}`), { code: `no-${who}` });
   if (r.timedOut) throw new Error(`${NAMES[who]} took longer than ${limit.words} and was stopped. Try again.`);
   return read(r.out, r.code, r.err);
@@ -138,13 +139,21 @@ async function ask(req, res) {
     const n = Number(query.get("n"));
     if (!Number.isInteger(n) || n <= 0 || n > body.length) return send(400, { error: "Bad request" });
     const prompt = body.subarray(0, n).toString("utf8");
-    const pdf = body.subarray(n); // empty when the question comes with no PDF
+    const sizes = (query.get("sheets") || "").split(",").filter(Boolean).map(Number); // the pictures, after the PDF
+    const end = body.length - sizes.reduce((a, b) => a + b, 0);
+    if (sizes.some(x => !Number.isInteger(x) || x <= 0) || end < n) return send(400, { error: "Bad request" });
+    const pdf = body.subarray(n, end); // empty when the question comes with no PDF
     if (pdf.length && !pdf.subarray(0, 1024).includes("%PDF-")) return send(400, { error: "That file is not a PDF." });
     dir = await mkdtemp(join(tmpdir(), "bloom-ask-"));
     const file = join(dir, "lecture.pdf");
     if (pdf.length) await writeFile(file, pdf);
     const schemas = query.get("schemas") === "1" && pdf.length > 0;
-    send(200, { result: await runAssistant(who, dir, pdf.length ? prompt.replaceAll(PDF_TOKEN, file) : prompt, schemas) });
+    const images = [];
+    for (let i = 0, at = end; i < sizes.length; at += sizes[i++]) {
+      images.push(join(dir, `${String(i + 1).padStart(3, "0")}.jpg`));
+      await writeFile(images[i], body.subarray(at, at + sizes[i]));
+    }
+    send(200, { result: await runAssistant(who, dir, pdf.length ? prompt.replaceAll(PDF_TOKEN, file) : prompt, schemas, images) });
   } catch (e) {
     send(e.code === "no-claude" || e.code === "no-codex" ? 503 : 500, { error: e.message || String(e) });
   } finally {
@@ -277,7 +286,7 @@ async function convert(req, res) {
   }
 }
 
-// ---- /api/fiche/*: a generated fiche's folder and its long Claude Code run, like the fiche_*
+// ---- /api/fiche/*: a generated fiche's folder and its long Codex or Claude Code run, like the fiche_*
 // commands of the native shell. Folders live in BLOOM_FICHES_DIR (default: <temp>/bloom-preview-fiches).
 // A run goes on in the background; the page asks for its status (so a reload does not lose it).
 
@@ -321,13 +330,26 @@ async function ficheApi(req, res, action) {
       if (text !== null) await writeFile(join(dir, "slides", `${key}.txt`), text);
       return sendJson(res, 200, { pages: text ? (text.match(/\n--- Page \d+ ---\n/g) || []).length : 0 });
     }
+    if (action === "pictures" && req.method === "GET") {
+      if (!keyOk(query.get("key"))) return sendJson(res, 400, { error: "Bad request" });
+      const names = await readdir(join(dir, "slides", query.get("key"))).catch(() => []);
+      return sendJson(res, 200, { count: names.filter(n => /^p\d+\.jpg$/.test(n)).length });
+    }
+    if (action === "picture" && req.method === "POST") {
+      const key = query.get("key"), page = Number(query.get("page"));
+      if (!keyOk(key) || !Number.isInteger(page) || page < 1 || page > 9999) return sendJson(res, 400, { error: "Bad request" });
+      await mkdir(join(dir, "slides", key), { recursive: true });
+      await writeFile(join(dir, "slides", key, `p${String(page).padStart(3, "0")}.jpg`), await readBody(req));
+      return sendJson(res, 200, { ok: true });
+    }
     if (action === "start" && req.method === "POST") {
+      const who = query.get("via") === "codex" ? "codex" : "claude";
       if (ficheRuns.get(id)?.running) return sendJson(res, 409, { error: "This fiche is already being written." });
       const prompt = (await readBody(req)).toString("utf8");
       await mkdir(dir, { recursive: true });
-      const run = { running: true, result: null, error: null, cancelled: false, child: null };
+      const run = { who, running: true, result: null, error: null, cancelled: false, child: null };
       ficheRuns.set(id, run);
-      const child = spawn("claude", FICHE_ARGS, { cwd: dir, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+      const child = spawn(who, who === "codex" ? CODEX_FICHE_ARGS : FICHE_ARGS, { cwd: dir, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
       run.child = child;
       let out = "", err = "";
       const timer = setTimeout(() => { run.timedOut = true; child.kill(); }, FICHE_TIMEOUT_MS);
@@ -335,7 +357,7 @@ async function ficheApi(req, res, action) {
       child.stderr.setEncoding("utf8").on("data", c => { err += c; });
       child.on("error", e => {
         clearTimeout(timer);
-        Object.assign(run, { running: false, error: e.code === "ENOENT" ? "no-claude" : e.message, child: null });
+        Object.assign(run, { running: false, error: e.code === "ENOENT" ? `no-${who}` : e.message, child: null });
       });
       child.on("close", code => {
         clearTimeout(timer);
@@ -343,9 +365,9 @@ async function ficheApi(req, res, action) {
         run.running = false;
         run.child = null;
         if (run.cancelled) run.error = "cancelled";
-        else if (run.timedOut) run.error = "Claude took longer than 3 hours and was stopped.";
+        else if (run.timedOut) run.error = `${NAMES[who]} took longer than 3 hours and was stopped.`;
         else {
-          try { run.result = readEnvelope(out, code ?? 1, err); }
+          try { run.result = (who === "codex" ? readCodexEvents : readEnvelope)(out, code ?? 1, err); }
           catch (e) { run.error = e.message || String(e); }
         }
       });
@@ -355,7 +377,7 @@ async function ficheApi(req, res, action) {
     }
     if (action === "status" && req.method === "GET") {
       const r = ficheRuns.get(id);
-      return sendJson(res, 200, { running: Boolean(r?.running), result: r?.result ?? null, error: r?.error ?? null });
+      return sendJson(res, 200, { running: Boolean(r?.running), result: r?.result ?? null, error: r?.error ?? null, who: r?.who ?? null });
     }
     if (action === "cancel" && req.method === "POST") {
       const r = ficheRuns.get(id);

@@ -18,7 +18,8 @@ const MAX_PIXELS = 16_000_000; // WebKit refuses larger canvases
 const KEEP = 4;               // drawn pages kept on each side of the one on screen
 
 let lib = null;
-async function pdfjs() {
+/** pdf.js, loaded the first time it is needed (also by page-images.js). */
+export async function loadPdfjs() {
   if (!lib) {
     // a UMD file: run as a module it sets globalThis.pdfjsLib
     await import("../vendor/pdfjs/pdf.min.js");
@@ -101,7 +102,7 @@ export function close() {
 }
 
 async function load(v) {
-  const [pdf, bytes] = await Promise.all([pdfjs(), urlBytes(v.url)]);
+  const [pdf, bytes] = await Promise.all([loadPdfjs(), urlBytes(v.url)]);
   if (v.closed) return;
   const doc = await pdf.getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, verbosity: 0 }).promise;
   if (v.closed) { doc.destroy(); return; }

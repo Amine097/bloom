@@ -1,5 +1,5 @@
 // Study sheets ("fiches"), without the screen: their shape, the options of a new one, the two
-// prompts Claude Code gets (read and ask, then write) and the readers of its answers. Pure, covered
+// prompts the assistant gets (ChatGPT through Codex, else Claude Code; "Claude" below stands for either) (read and ask, then write) and the readers of its answers. Pure, covered
 // by tests/fiches.test.mjs. The tab is views/fiches.js; running Claude and the fiche's files are in
 // fiche-run.js; laying a fiche out in A4 pages is fiche-render.js.
 //
@@ -380,7 +380,37 @@ ${cont}
 When everything is written, reply with one short sentence saying what the sheet contains.`;
 }
 
-// ---- reading Claude's answers
+/**
+ * The two prompts above are written for Claude Code. For Codex (ChatGPT): it has no tool that opens
+ * a PDF, so Bloom puts a picture of every slide in the folder (slides/KEY/p001.jpg, fiche-run.js), and
+ * it is told what it would otherwise do less well: look at the slides, write at full length, finish.
+ */
+export function ficheForCodex(prompt) {
+  const s = String(prompt ?? "")
+    .replace("Open the PDF itself (Read, with the pages you need) wherever", "Look at the pictures of the slides wherever")
+    .replace("open the PDFs (Read, with the pages you need) for figures, diagrams and tables", "look at the pictures of the slides for figures, diagrams and tables")
+    .replace("(open the PDF pages to see them)", "(look at the pictures of the slides to see them)")
+    .replace("each in one Write (or a few Edits)", "each written by you in full, not produced by a script");
+  const writing = s.includes("progress.json");
+  return `${s}
+
+How you work here:
+- You cannot open a PDF, so every slide is also a picture in this folder: slides/<key>/p001.jpg is page 1 of slides/<key>.pdf, p002.jpg page 2, and so on. Look at them with your image viewing tool, never by reading the file as text. The text files leave out what figures, diagrams, tables and graphs show: look at every slide whose text is thin or that has one${writing ? ", and at each slide again before you explain its figure, choose it as a capture or redraw it" : ""}.
+- Read the text files in parts small enough that nothing is cut from the output (about 250 lines at a time), to their last line.
+- Work only inside this folder. There is no internet, and nobody answers while you work: never stop to ask or to report, decide yourself.${writing ? `
+- The length asked for above is real, both ways: a sheet much shorter has left content out, one much longer is not what she asked for. After each chapter, count its words (wc -w) and compare with its share of the target. When it is short, go back to the slides it covers, find what is missing and add it. Every chapter starts a new page and ends with its figures, summary and MCQs: for a target under 15 pages make 1 to 3 chapters, not one per topic.
+- She learns from this sheet, so teach; do not only state. One idea per bullet, its key word in <b>; what is compared goes in a table with a column per criterion (not a table of sentences); a mechanism goes step by step with arrows, each step saying why it leads to the next. Never a paragraph that strings facts together: more than three facts in a row become a list or a table. Every abbreviation is written out the first time. Where the precision asks for explanations, explain in full sentences.
+- Every formula comes with each symbol in words and a worked example with numbers (say "invented example" when the numbers are yours).
+- Every professor's question on the slides is answered one by one, when boxes "prof" are asked for.
+- Use the star on what the lecturer stresses and <span class="num"> on each number to know, throughout.
+- When drawings are allowed, redraw each key curve and simple diagram as SVG (at least one or two per chapter when the slides have them): axes named with their units, the curve's real shape and landmarks, labels that do not overlap or leave the viewBox, colour to tell things apart, what changes shown against the normal as a dashed line. Keep slide captures for what is too complex to redraw. Check the coordinates of each drawing: a wrong curve is worse than none.
+- The MCQs are at exam level: most give a small case or result (a patient, a recording, a number to compute or interpret) and ask what it means; the wrong options are true of a neighbouring thing in the same chapter and none can be dropped at a glance (never "only", "always" or "every" to mark a wrong one). "why" gives the reason, and why the most tempting option is wrong.
+- Before you mark a chapter done, go through its slides one by one against what you wrote: each fact, number and figure the precision asks for is there, with its <cite>, and is right.
+- Do not end before every chapter in progress.json and front.html are written, read again, and "done" is true.` : `
+- Write only plan.md. Your final message is only the JSON asked for above.`}`;
+}
+
+// ---- reading the answers
 
 /** The first JSON object in `text` (Claude may wrap it in a code fence or a sentence), or null. */
 function firstJson(text) {
@@ -408,7 +438,7 @@ function firstJson(text) {
 /** Claude's phase-1 answer → [{ id, q, options, default }] (possibly empty). Throws when unreadable. */
 export function parseQuestions(text) {
   const data = firstJson(text);
-  if (!data || !Array.isArray(data.questions)) throw new Error("Claude's answer could not be read. Try again.");
+  if (!data || !Array.isArray(data.questions)) throw new Error("The answer could not be read. Try again.");
   const out = [], seen = new Set();
   for (const x of data.questions) {
     const q = typeof x?.q === "string" ? x.q.trim() : "";

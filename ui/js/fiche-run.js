@@ -1,11 +1,12 @@
-// A generated fiche's folder and its Claude Code run. In the app the native shell does the work
+// A generated fiche's folder and the run that writes it (Codex, else Claude Code). In the app the native shell does the work
 // (fiche_* commands in src-tauri/src/lib.rs: the folder is fiches/<id>/ beside the data file); in the
 // browser preview, scripts/preview.mjs does the same under /api/fiche/*. Claude writes its files
 // there (chapters, front.html, progress.json); Bloom only reads them back. Also ficheText(), the
 // text of any fiche page by page, for features that ask Claude about a fiche.
 import { D } from "./store.js";
 import { pdfBlob } from "./files.js";
-import { asPageText } from "./fiches-core.js";
+import { asPageText, ficheForCodex } from "./fiches-core.js";
+import { openPdf, drawPages } from "./page-images.js";
 
 const tauri = window.__TAURI__;
 const NO_SERVER = "Could not reach the preview server. Is `npm run preview` still running?";
@@ -13,6 +14,7 @@ const NO_SERVER = "Could not reach the preview server. Is `npm run preview` stil
 function failure(e) {
   const text = typeof e === "string" ? e : e?.message || String(e);
   if (text === "no-claude") return Object.assign(new Error("Claude is not installed on this Mac. Set it up in Settings."), { code: "no-claude" });
+  if (text === "no-codex") return Object.assign(new Error("ChatGPT is not installed on this Mac. Set it up in Settings."), { code: "no-codex" });
   return new Error(text);
 }
 
@@ -47,15 +49,40 @@ export async function prepareFiche(id, lectures) {
   return out;
 }
 
-/** Starts Claude on `prompt` in the fiche's folder, in the background. Throws when it cannot start. */
-export const startRun = (id, prompt) => (tauri ? native("fiche_start", { id, prompt })
-  : api(`start?${q({ id })}`, { method: "POST", body: prompt, headers: { "Content-Type": "text/plain; charset=utf-8" } }));
+/**
+ * Puts a picture of every slide in the folder (slides/KEY/p001.jpg...) for Codex, which cannot open a
+ * PDF; those already there are kept. `lectures` as for prepareFiche. Throws when one cannot be made.
+ */
+export async function drawSlides(id, lectures) {
+  for (const { key, pdfId } of lectures) {
+    const there = tauri ? await native("fiche_pictures", { id, key }) : (await api(`pictures?${q({ id, key })}`)).count;
+    const doc = await openPdf(await pdfBlob(pdfId));
+    try {
+      for (let page = there + 1; page <= doc.numPages; page++) {
+        const blob = await drawPages(doc, [page], { label: false });
+        if (tauri) {
+          await native("fiche_save_picture", new Uint8Array(await new Response(blob).arrayBuffer()),
+            { headers: { "x-fiche-id": id, "x-key": key, "x-page": String(page) } });
+        } else await api(`picture?${q({ id, key, page })}`, { method: "POST", body: blob, headers: { "Content-Type": "image/jpeg" } });
+      }
+    } finally {
+      doc.destroy();
+    }
+  }
+}
 
-/** { running, result, error }: result is Claude's final text once a run ended well; error its failure
+/** Starts `who` ("codex" or "claude") on `prompt` in the fiche's folder, in the background. Throws when it cannot start. */
+export function startRun(id, prompt, who = "claude") {
+  if (who === "codex") prompt = ficheForCodex(prompt);
+  return tauri ? native("fiche_start", { id, prompt, who })
+    : api(`start?${q({ id, via: who })}`, { method: "POST", body: prompt, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+}
+
+/** { running, result, error, who }: who runs it; result is its final text once a run ended well; error its failure
  *  ("cancelled" after cancelRun). All null/false when no run is known (e.g. after Bloom restarted). */
 export async function runStatus(id) {
   const s = tauri ? await native("fiche_status", { id }) : await api(`status?${q({ id })}`);
-  return { running: Boolean(s?.running), result: typeof s?.result === "string" ? s.result : null, error: typeof s?.error === "string" ? s.error : null };
+  return { who: s?.who === "codex" ? "codex" : "claude", running: Boolean(s?.running), result: typeof s?.result === "string" ? s.result : null, error: typeof s?.error === "string" ? s.error : null };
 }
 
 export const cancelRun = id => (tauri ? native("fiche_cancel", { id }) : api(`cancel?${q({ id })}`, { method: "POST" }));

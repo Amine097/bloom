@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   normOptions, autoPages, lectureKeys, modulesOf, questionsPrompt, writePrompt, parseQuestions, answerPairs,
@@ -198,4 +199,21 @@ test("the fiche quiz prompt keeps the themes she ticked", async () => {
   assert.match(p, /Write questions only on these themes[^\n]*\n- "pathology"[^\n]*\n- "clinical"/);
   assert.match(p, /Do not write questions on these themes/);
   assert.match(p, /"themes": \["pathology"\]/);
+});
+
+test("a fiche by Codex: pictures of the slides instead of PDFs, and the same flags in the native shell", async () => {
+  const { ficheForCodex, questionsPrompt, writePrompt } = await import("../ui/js/fiches-core.js");
+  const { CODEX_FICHE_ARGS, CODEX_ARGS } = await import("../ui/js/assistant-core.js");
+  const lectures = [{ key: "ICD", title: "ICD", module: "Heart", pages: 31 }];
+  const read = ficheForCodex(questionsPrompt({ lectures, options: DEFAULT_OPTIONS }));
+  const write = ficheForCodex(writePrompt({ lectures, options: { ...DEFAULT_OPTIONS, diagrams: "both" } }));
+  for (const p of [read, write]) {
+    assert.ok(p.includes("slides/<key>/p001.jpg"));
+    assert.ok(!/\(Read, with|open the PDF pages|Open the PDF itself|one Write/.test(p), "no tool Codex does not have");
+  }
+  assert.ok(write.includes("wc -w") && !read.includes("wc -w"));
+  const rs = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  const list = name => [...rs.match(new RegExp(`const ${name}: &\\[&str\\] = &\\[([\\s\\S]*?)\\];`))[1].matchAll(/"([^"]*)"/g)].map(m => m[1]);
+  assert.deepEqual([...list("CODEX_ARGS"), ...list("CODEX_FICHE_ARGS")], CODEX_FICHE_ARGS);
+  assert.deepEqual([...list("CODEX_ARGS"), "--sandbox", "read-only", "-c", "model_reasoning_effort=high", "-"], CODEX_ARGS);
 });

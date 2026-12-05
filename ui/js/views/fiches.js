@@ -1,4 +1,4 @@
-// Fiches: study sheets. Claude Code writes one on demand from the lecture PDFs she picks (first it
+// Fiches: study sheets. The assistant (ChatGPT, with Claude behind it) writes one on demand from the lecture PDFs she picks (first it
 // reads them and may ask a few multiple-choice questions, then it writes for as long as it needs,
 // keeping progress.json), and she can upload her own PDFs (her LaTeX companions). A module can have
 // any number of fiches. Shape of D.fiches and the prompts: fiches-core.js; the run and the files:
@@ -7,15 +7,15 @@ import { D, save, uid, isLecture, itemsList, itemWeek, modulesSorted, moduleOf }
 import { today, fmtDay, fmtWday } from "../dates.js";
 import { esc, icon, app, openViewer, openModal, confirmBox, cvar, toast, field, input } from "../ui.js";
 import { storePdf, pdfUrl, removePdf, fmtSize } from "../files.js";
-import { assistantStatus } from "../assistant.js";
-import { isUsageLimit, limitResetsAt } from "../assistant-core.js";
+import { assistantStatus, noteLimit } from "../assistant.js";
+import { NAMES, isReady, isUsageLimit, limitResetsAt, runnerFor } from "../assistant-core.js";
 import { examGroups } from "../quiz-core.js";
 import {
   PRECISIONS, ORGANISATIONS, INCLUDES, DIAGRAMS, LANGUAGES, DEFAULT_OPTIONS, MIN_PAGES, MAX_PAGES,
   normOptions, lectureKeys, modulesOf, questionsPrompt, writePrompt, parseQuestions, answerPairs,
   parseProgress, fmtElapsed, groupByModule,
 } from "../fiches-core.js";
-import { prepareFiche, startRun, runStatus, cancelRun, readFicheFile, deleteFicheFiles } from "../fiche-run.js";
+import { prepareFiche, drawSlides, startRun, runStatus, cancelRun, readFicheFile, deleteFicheFiles } from "../fiche-run.js";
 import { openFiche, forgetImages, hasChapters } from "../fiche-render.js";
 import { quizLectures } from "./notebook.js";
 import { ficheSrc, ficheQuizzable } from "../sources.js";
@@ -26,11 +26,13 @@ const POLL_MS = 4000;
 /**
  * Survives changes of view; never saved. page: "list" | "new" | "fiche"; sel: the fiche on the
  * "fiche" page. form: the new fiche being set up. live: runs being followed, by fiche id:
- * { timer, progress, phase }. checked: fiches whose run was looked up since Bloom started.
+ * { timer, progress, phase }. checked: fiches whose run was looked up since Bloom started. again: how
+ * often a fiche was carried on by itself since she last pressed a button, by fiche id. stop: fiches
+ * she stopped while their slides were being prepared, before any run.
  */
 const view = {
   page: "list", sel: null, form: null, more: false,
-  live: new Map(), checked: new Set(), setup: null, written: new Map(),
+  live: new Map(), checked: new Set(), setup: null, written: new Map(), again: new Map(), stop: new Set(),
 };
 
 const nowIso = () => new Date().toISOString();
@@ -62,15 +64,15 @@ function defaultTitle(form) {
 
 // ---------------------------------------------------------------- following a run
 
-function errorText(msg) {
+function errorText(msg, who = "codex") {
   const m = String(msg || "");
   if (m === "cancelled") return "You stopped it.";
-  if (m === "no-claude") return "Claude is not installed on this Mac. Set it up in Settings.";
+  if (m === "no-claude" || m === "no-codex") return "ChatGPT or Claude is not installed on this Mac. Set it up in Settings.";
   if (isUsageLimit(m)) {
     const at = new Date(limitResetsAt(m, new Date()));
-    return `Claude's usage limit is reached; it resets around ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Press Continue then: Claude goes on from what it has written.`;
+    return `${NAMES[who]}'s usage limit is reached; it resets around ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Press Continue then: it goes on from what is written.`;
   }
-  if (/more steps than allowed|max_turns/i.test(m)) return "Claude used all the steps one run may take. Press Continue: it goes on from what it has written.";
+  if (/more steps than allowed|max_turns/i.test(m)) return "It used all the steps one run may take. Press Continue: it goes on from what is written.";
   return m;
 }
 
@@ -111,17 +113,26 @@ async function finished(id, s) {
   const f = D.fiches[id];
   if (!f) return;
   f.updatedAt = nowIso();
+  if (s.who === "codex" && s.error && s.error !== "cancelled") {
+    // ChatGPT failed or met its limit: Claude takes over, from what is already written
+    noteLimit(s.error);
+    if (isReady((await assistantStatus().catch(() => null))?.claude)) {
+      console.warn(s.error);
+      toast(isUsageLimit(s.error) ? "ChatGPT has reached its limit: Claude goes on with the fiche" : "ChatGPT could not go on: Claude takes over the fiche");
+      return f.status === "reading" ? read(id, "claude") : write(id, true, "claude");
+    }
+  }
   if (f.status === "reading") {
     if (s.error || s.result === null) {
       f.status = "failed";
-      f.error = errorText(s.error || "Claude stopped before answering.");
+      f.error = errorText(s.error || "It stopped before answering.", s.who);
     } else {
       try {
         f.questions = parseQuestions(s.result);
         f.error = null;
         if (f.questions.length) {
           f.status = "questions";
-          toast(`Claude has ${f.questions.length} question${f.questions.length === 1 ? "" : "s"} about "${f.title}"`);
+          toast(`${f.questions.length} question${f.questions.length === 1 ? "" : "s"} about "${f.title}"`);
         } else { save(); refreshIfHere(); return write(id, false); }
       } catch (e) {
         f.status = "failed";
@@ -132,14 +143,27 @@ async function finished(id, s) {
     const progress = parseProgress(await readFicheFile(id, "progress.json").catch(() => null));
     const any = await hasChapters(id);
     view.written.set(id, any);
+    // ended by itself with chapters still to write: carried on at once, twice at most
+    const tries = view.again.get(id) || 0;
+    if (!s.error && s.result !== null && (!progress?.done || !any) && tries < 2) {
+      console.warn(s.result); // its last words, which may say why it stopped
+      view.again.set(id, tries + 1);
+      return write(id, true, s.who);
+    }
+    // ChatGPT still wrote nothing: Claude writes it, when it is ready
+    if (s.who === "codex" && !any && isReady((await assistantStatus().catch(() => null))?.claude)) {
+      console.warn(s.error || s.result);
+      toast("ChatGPT could not write this fiche: Claude takes over");
+      return write(id, true, "claude");
+    }
     if (!s.error && s.result !== null && any) {
       f.status = "done";
-      f.error = progress && !progress.done ? "Claude ended before marking every chapter done; check the last one." : null;
+      f.error = progress && !progress.done ? "It ended before marking every chapter done; check the last one." : null;
       forgetImages(id);
       toast(`"${f.title}" is ready 🌸`);
     } else {
       f.status = "stopped";
-      f.error = errorText(s.error || (any ? "Claude stopped before the end." : "Claude finished without writing the sheet."));
+      f.error = errorText(s.error || (any ? "It stopped before the end." : "It finished without writing the sheet."), s.who);
     }
   }
   save();
@@ -154,28 +178,48 @@ function promptLectures(f) {
 }
 const totalSlides = f => Object.values(f.slides || {}).reduce((a, b) => a + (Number(b) || 0), 0);
 
-/** Claude is ready, or the "Set up in Settings" card shows and false is returned. */
-async function claudeReady() {
+/** Who works on a fiche: ChatGPT, or Claude behind it; null (and the "Set up in Settings" card) when neither is ready. */
+async function worker() {
   const s = await assistantStatus().catch(() => null);
-  if (!s) return true; // a failed check does not block: the run reports its own errors
-  const c = s.claude || {};
-  view.setup = c.installed && c.loggedIn ? null : c.installed ? "signedout" : "missing";
-  return !view.setup;
+  if (!s) return runnerFor(null); // a failed check does not block: the run reports its own errors
+  view.setup = s.use ? null : s.installed ? "signedout" : "missing";
+  return s.use;
 }
 
-/** Phase 1: copy the PDFs into the fiche's folder, then Claude reads them and may ask questions. */
-async function read(id) {
+/** The fiche's lectures that still have their PDF: [{ key, pdfId }]. */
+const ficheSlides = f => (f.lectures || []).filter(lid => D.items[lid]?.pdf).map(lid => ({ key: f.keys[lid], pdfId: D.items[lid].pdf.id }));
+
+/** Starts `who` in the fiche's folder; Claude instead when the pictures ChatGPT needs cannot be made. */
+async function launch(f, id, prompt, who) {
+  if (who === "codex") {
+    try { await drawSlides(id, ficheSlides(f)); }
+    catch (e) {
+      console.warn(e);
+      if (!isReady((await assistantStatus().catch(() => null))?.claude)) throw new Error("The slides could not be prepared for ChatGPT. Try again.");
+      who = "claude";
+    }
+  }
+  if (D.fiches[id] !== f) return; // deleted meanwhile
+  if (view.stop.has(id)) throw new Error("cancelled");
+  await startRun(id, prompt, who);
+}
+
+/** Phase 1: copy the PDFs into the fiche's folder, then the assistant (`who`, else the usual one) reads them and may ask questions. */
+async function read(id, who = null) {
   const f = D.fiches[id];
   if (!f) return;
+  view.stop.delete(id);
+  view.checked.add(id); // it is followed from here, though no run exists while the slides are prepared
   f.status = "reading"; f.error = null; f.startedAt = nowIso(); f.updatedAt = nowIso();
   save(); refreshIfHere();
   try {
-    if (!await claudeReady()) throw new Error("Claude is not set up yet. Set it up in Settings, then press Try again.");
-    const lectures = f.lectures.filter(lid => D.items[lid]?.pdf).map(lid => ({ key: f.keys[lid], pdfId: D.items[lid].pdf.id }));
+    who ||= await worker();
+    if (!who) throw new Error("No assistant is set up yet. Set one up in Settings, then press Try again.");
+    const lectures = ficheSlides(f);
     if (!lectures.length) throw new Error("None of these lectures has a PDF any more.");
     f.slides = await prepareFiche(id, lectures);
     save();
-    await startRun(id, questionsPrompt({ lectures: promptLectures(f), options: f.options, notes: f.notes, slides: totalSlides(f) }));
+    await launch(f, id, questionsPrompt({ lectures: promptLectures(f), options: f.options, notes: f.notes, slides: totalSlides(f) }), who);
     follow(id);
   } catch (e) {
     f.status = "failed";
@@ -185,19 +229,22 @@ async function read(id) {
   refreshIfHere();
 }
 
-/** Phase 2: Claude writes the fiche; `resume` continues from the files already in the folder. */
-async function write(id, resume) {
+/** Phase 2: the assistant writes the fiche; `resume` continues from the files already in the folder. */
+async function write(id, resume, who = null) {
   const f = D.fiches[id];
   if (!f) return;
   const again = resume || f.wrote === true;
+  view.stop.delete(id);
+  view.checked.add(id);
   f.status = "writing"; f.error = null; f.wrote = true; f.startedAt = nowIso(); f.updatedAt = nowIso();
   save(); refreshIfHere();
   try {
-    if (!await claudeReady()) throw new Error("Claude is not set up yet. Set it up in Settings, then press Continue.");
-    await startRun(id, writePrompt({
+    who ||= await worker();
+    if (!who) throw new Error("No assistant is set up yet. Set one up in Settings, then press Continue.");
+    await launch(f, id, writePrompt({
       lectures: promptLectures(f), options: f.options, notes: f.notes, slides: totalSlides(f),
       answers: answerPairs(f.questions, f.answers), resume: again,
-    }));
+    }), who);
     follow(id);
   } catch (e) {
     f.status = "stopped";
@@ -223,7 +270,7 @@ async function checkStale(id) {
   if (s.running) { follow(id); return; }
   if (s.result !== null || s.error) { await finished(id, s); return; }
   f.status = f.status === "reading" ? "failed" : "stopped";
-  f.error = "Bloom was closed while Claude was working.";
+  f.error = "Bloom was closed while the fiche was being written.";
   view.written.set(id, await hasChapters(id));
   save();
   refreshIfHere();
@@ -255,7 +302,7 @@ function ficheRow(id, f) {
         <span class="sub"><span class="fc-tag ${up ? "up" : "gen"}">${up ? "Uploaded" : "Generated"}</span><span>${sub}</span><span>· ${esc(fmtDay(String(f.createdAt || "").slice(0, 10) || today()))}</span></span></span>
     </button>
     ${statusPill(f)}
-    ${ficheQuizzable(f) ? `<button class="btn soft small" data-act="quiz" data-id="${esc(id)}" title="${f.quiz?.questions?.length ? `${f.quiz.questions.length} questions so far` : "Claude writes the questions from the fiche"}">${icon("todo", 15)} Quiz</button>` : ""}
+    ${ficheQuizzable(f) ? `<button class="btn soft small" data-act="quiz" data-id="${esc(id)}" title="${f.quiz?.questions?.length ? `${f.quiz.questions.length} questions so far` : "Bloom writes the questions from the fiche"}">${icon("todo", 15)} Quiz</button>` : ""}
     ${!up && f.status === "done" ? `<button class="btn soft small" data-act="open" data-id="${esc(id)}">${icon("file", 15)} Open</button>` : ""}
     ${!up && f.status === "stopped" ? `<button class="btn soft small" data-act="resume" data-id="${esc(id)}">${icon("repeat", 15)} Continue</button>` : ""}
     ${!up && f.status === "questions" ? `<button class="btn soft small" data-act="select" data-id="${esc(id)}">Answer</button>` : ""}
@@ -271,7 +318,7 @@ function listPage() {
     return `<section class="card coming">
       <div class="coming-ic">${icon("file", 34)}</div>
       <h2>No fiches yet</h2>
-      <p class="lead">Choose lectures and how detailed you want it: Claude reads the slides and writes a sheet laid out like your LaTeX companions, ready to print. You can also upload the fiches you already have.</p>
+      <p class="lead">Choose lectures and how detailed you want it: Bloom reads the slides and writes a sheet laid out like your LaTeX companions, ready to print. You can also upload the fiches you already have.</p>
       <div class="btns center"><button class="btn primary" data-act="newFiche">${icon("plus", 16)} New fiche</button>
       <button class="btn ghost" data-act="upload">${icon("clip", 16)} Upload a fiche</button></div>
     </section>`;
@@ -290,10 +337,10 @@ function listPage() {
 function setupCard() {
   if (!view.setup) return "";
   return `<section class="card nb-warn"><div class="card-b">
-    <p><b>${view.setup === "missing" ? "Claude is not set up yet." : "Claude is not signed in."}</b></p>
+    <p><b>${view.setup === "missing" ? "No assistant is set up yet." : "No assistant is signed in."}</b></p>
     <p class="muted">${view.setup === "missing"
-      ? "Fiches are written by Claude, with your own Claude account. Setting it up takes a minute, in Settings."
-      : "Fiches are written by Claude with your own Claude account. Sign in once in Settings, then try again here."}</p>
+      ? "Fiches are written by ChatGPT or Claude, with your own account. Setting it up takes a minute, in Settings."
+      : "Fiches are written by ChatGPT or Claude with your own account. Sign in once in Settings, then try again here."}</p>
     <div class="btns"><button class="btn primary small" data-act="goSettings">Set up in Settings</button></div>
   </div></section>`;
 }
@@ -301,17 +348,17 @@ function setupCard() {
 const elapsed = f => fmtElapsed(Date.now() - Date.parse(f.startedAt || nowIso()));
 
 function stateCard(id, f) {
-  const keepOpen = `<p class="small muted">${icon("clock", 14)} Keep Bloom open until it is done (you can use the other tabs). If Bloom closes, the fiche shows “Continue” and Claude goes on from where it stopped.</p>`;
+  const keepOpen = `<p class="small muted">${icon("clock", 14)} Keep Bloom open until it is done (you can use the other tabs). If Bloom closes, the fiche shows “Continue” and goes on from where it stopped.</p>`;
   if (f.status === "reading") {
     return `<div class="fc-state"><span class="nb-spin" aria-hidden="true"></span>
-      <div class="grow"><p class="lead">Claude is reading the ${(f.lectures || []).length} PDF${(f.lectures || []).length === 1 ? "" : "s"}…</p>
+      <div class="grow"><p class="lead">Bloom is reading the ${(f.lectures || []).length} PDF${(f.lectures || []).length === 1 ? "" : "s"}…</p>
       <p class="small muted">Then it asks you a few questions if it has real ones, or starts writing at once. <span data-elapsed="${esc(id)}">${esc(elapsed(f))}</span> so far.</p>${keepOpen}</div>
       <button class="btn ghost small" data-act="cancel" data-id="${esc(id)}">Cancel</button></div>`;
   }
   if (f.status === "questions") {
     const qs = f.questions || [];
     return `<form class="fc-qs" data-submit="answer" data-id="${esc(id)}">
-      <p class="lead">Claude read the slides and has ${qs.length} question${qs.length === 1 ? "" : "s"} before it writes. The suggested answer is already chosen: change what you like.</p>
+      <p class="lead">Bloom read the slides and has ${qs.length} question${qs.length === 1 ? "" : "s"} before it writes. The suggested answer is already chosen: change what you like.</p>
       ${qs.map((q, k) => `<fieldset class="fc-q"><legend><b>${k + 1}.</b> ${esc(q.q)}</legend>
         ${q.options.map((o, j) => `<label class="fc-opt"><input type="radio" name="${esc(q.id)}" value="${j}" ${(f.answers?.[q.id] ?? q.default) === j ? "checked" : ""}><span>${esc(o)}${j === q.default ? ' <small class="muted">(suggested)</small>' : ""}</span></label>`).join("")}
       </fieldset>`).join("")}
@@ -324,7 +371,7 @@ function stateCard(id, f) {
     const now = p?.chapters.find(c => !c.done);
     const share = total ? Math.round(100 * done / total) : 0;
     return `<div class="fc-state"><span class="nb-spin" aria-hidden="true"></span>
-      <div class="grow"><p class="lead">Claude is writing the fiche${total ? `: chapter ${Math.min(done + 1, total)} of ${total}` : "…"}</p>
+      <div class="grow"><p class="lead">Bloom is writing the fiche${total ? `: chapter ${Math.min(done + 1, total)} of ${total}` : "…"}</p>
       ${total ? `<div class="fc-bar" role="progressbar" aria-valuenow="${share}" aria-valuemin="0" aria-valuemax="100"><i style="width:${share}%"></i></div>` : ""}
       <p class="small">${now ? esc(now.title) : ""}${p?.doing ? `${now ? " · " : ""}<span class="muted">${esc(p.doing)}</span>` : ""}</p>
       <p class="small muted"><span data-elapsed="${esc(id)}">${esc(elapsed(f))}</span> so far. It usually takes 30 to 90 minutes, depending on the length.</p>${keepOpen}</div>
@@ -339,12 +386,12 @@ function stateCard(id, f) {
   }
   if (f.status === "stopped") {
     return `<div class="fc-state warn"><span class="fc-done-ic">${icon("clock", 22)}</span>
-      <div class="grow"><p class="lead">Claude stopped before the end.</p><p class="small">${esc(f.error || "")}</p></div>
+      <div class="grow"><p class="lead">The fiche is not finished.</p><p class="small">${esc(f.error || "")}</p></div>
       ${written ? `<button class="btn ghost" data-act="open" data-id="${esc(id)}">Open what is written</button>` : ""}
       <button class="btn primary" data-act="resume" data-id="${esc(id)}">${icon("repeat", 16)} Continue</button></div>`;
   }
   return `<div class="fc-state warn"><span class="fc-done-ic">${icon("close", 22)}</span>
-    <div class="grow"><p class="lead">Claude could not read the slides.</p><p class="small">${esc(f.error || "")}</p></div>
+    <div class="grow"><p class="lead">Bloom could not read the slides.</p><p class="small">${esc(f.error || "")}</p></div>
     <button class="btn primary" data-act="retry" data-id="${esc(id)}">${icon("repeat", 16)} Try again</button></div>`;
 }
 
@@ -423,7 +470,7 @@ function newPage() {
   const precision = PRECISIONS.map(p => `<button type="button" class="fc-prec ${F.precision === p.id ? "on" : ""}" data-act="precision" data-v="${p.id}" aria-pressed="${F.precision === p.id}"><b>${esc(p.label)}</b><small>${esc(p.hint)}</small></button>`).join("");
   return `<section class="card">
     <div class="card-h"><button class="btn ghost small" data-act="back">All fiches</button><div class="nb-title"><h2>New fiche</h2>
-      <span class="muted small">Claude reads the slides you choose, asks you a few questions if it needs to, then writes the sheet.</span></div></div>
+      <span class="muted small">Bloom reads the slides you choose, asks you a few questions if it needs to, then writes the sheet.</span></div></div>
     <div class="card-b fc-form">
       <div class="fc-step"><span class="fc-num">1</span><div class="grow">
         <div class="nbq-h"><h4 class="nb-h">Lectures</h4><span class="grow"></span>${n ? `<span class="muted small">${n} chosen</span><button type="button" class="btn ghost small" data-act="clear">Clear</button>` : ""}</div>
@@ -452,7 +499,7 @@ function newPage() {
       </div></div>
       <div class="fc-step"><span class="fc-num">5</span><div class="grow fc-two">
         ${field("Title", input("title", F.title, 'data-input="title" placeholder="Chosen from the lectures"'))}
-        <label class="field"><span>Notes for Claude</span><textarea rows="3" data-input="notes" placeholder="Anything it should know: what the exam stresses, what to leave out, what you find hard…">${esc(F.notes)}</textarea></label>
+        <label class="field"><span>Notes for Bloom</span><textarea rows="3" data-input="notes" placeholder="Anything it should know: what the exam stresses, what to leave out, what you find hard…">${esc(F.notes)}</textarea></label>
       </div></div>
       <div class="nbq-go"><p class="small">${n ? `${n} lecture${n === 1 ? "" : "s"}. Reading takes a few minutes, writing 30 to 90 minutes; keep Bloom open meanwhile.` : "Choose at least one lecture."}</p><span class="grow"></span>
         <button class="btn primary" data-act="start" ${n ? "" : "disabled"}>${icon("spark", 16)} Start</button></div>
@@ -544,7 +591,7 @@ async function remove(id) {
   const f = D.fiches[id];
   if (!f) return;
   const busy = f.status === "reading" || f.status === "writing";
-  if (!await confirmBox("Delete this fiche?", `"${f.title}" is deleted${f.source === "uploaded" ? ", with Bloom's copy of the PDF" : ""}.${busy ? " Claude stops working on it." : ""}`)) return;
+  if (!await confirmBox("Delete this fiche?", `"${f.title}" is deleted${f.source === "uploaded" ? ", with Bloom's copy of the PDF" : ""}.${busy ? " Bloom stops working on it." : ""}`)) return;
   stopFollowing(id);
   if (f.source === "uploaded") { if (f.pdf) await removePdf(f.pdf.id); }
   else {
@@ -565,7 +612,7 @@ async function remove(id) {
 
 export function render() {
   D.fiches ??= {};
-  const head = `<header class="page-h"><div><h1>Fiches</h1><p class="muted">Study sheets: written by Claude from your lecture PDFs, or your own.</p></div>
+  const head = `<header class="page-h"><div><h1>Fiches</h1><p class="muted">Study sheets: written by Bloom from your lecture PDFs, or your own.</p></div>
     ${view.page === "list" && Object.keys(D.fiches).length ? `<div class="btns"><button class="btn ghost" data-act="upload">${icon("clip", 16)} Upload a fiche</button><button class="btn primary" data-act="newFiche">${icon("plus", 16)} New fiche</button></div>` : ""}</header>`;
   if (view.page === "fiche" && !D.fiches[view.sel]) view.page = "list";
   const body = view.page === "new" ? newPage() : view.page === "fiche" ? fichePage(view.sel) : listPage();
@@ -594,9 +641,10 @@ export const actions = {
   edit: el => edit(el.dataset.id),
   remove: el => remove(el.dataset.id),
   cancel: async el => {
+    if (!view.live.has(el.dataset.id)) view.stop.add(el.dataset.id);
     try { await cancelRun(el.dataset.id); toast("Stopping…"); } catch (e) { toast(e?.message || String(e), "error"); }
   },
-  resume: el => write(el.dataset.id, true),
+  resume: el => { view.again.delete(el.dataset.id); write(el.dataset.id, true); },
   retry: el => read(el.dataset.id),
   answer: form => {
     const id = form.dataset.id;

@@ -189,9 +189,32 @@ test("the preview's fake states", () => {
 });
 
 test("Codex with schemas thinks harder; the prompt stays last on stdin", async () => {
-  const { codexArgs, CODEX_SCHEMAS_ARGS } = await import("../ui/js/assistant-core.js");
+  const { codexArgs } = await import("../ui/js/assistant-core.js");
   assert.equal(codexArgs(false), CODEX_ARGS);
-  assert.equal(codexArgs(true), CODEX_SCHEMAS_ARGS);
-  assert.deepEqual(CODEX_SCHEMAS_ARGS.slice(0, CODEX_ARGS.length - 1), CODEX_ARGS.slice(0, -1));
-  assert.deepEqual(CODEX_SCHEMAS_ARGS.slice(-3), ["-c", "model_reasoning_effort=high", "-"]);
+  assert.equal(codexArgs(true), CODEX_ARGS);
+});
+
+test("the PDF's pages as pictures: every page once, in order, on at most SHEETS_MAX pictures", async () => {
+  const { sheetsOf, SHEETS_MAX, codexArgs } = await import("../ui/js/assistant-core.js");
+  assert.deepEqual(sheetsOf(3), [[1], [2], [3]]);
+  for (const n of [1, 50, 51, 99, 101, 200]) {
+    const s = sheetsOf(n);
+    assert.ok(s.length <= SHEETS_MAX);
+    assert.deepEqual(s.flat(), Array.from({ length: n }, (_, i) => i + 1));
+  }
+  assert.equal(sheetsOf(0), null);
+  assert.equal(sheetsOf(201), null, "too long: Claude reads it");
+  assert.deepEqual(codexArgs(false, ["a.jpg", "b.jpg"]).slice(-6), ["-i", "a.jpg", "-i", "b.jpg", "--", "-"]);
+});
+
+test("Codex gets a quality bar for what it is asked to write, and the pictures instead of a PDF to open", async () => {
+  const { quizPrompt, guidePrompt } = await import("../ui/js/notebook-core.js");
+  const { cardsPrompt } = await import("../ui/js/cards-core.js");
+  for (const p of [quizPrompt("H", { themes: ["basic"] }), guidePrompt("H"), cardsPrompt("H")]) {
+    assert.ok(adaptPrompt(p, "codex", true).includes("Quality bar"));
+    assert.equal(adaptPrompt(p, "claude", true, { pictures: true }), p);
+  }
+  assert.ok(!adaptPrompt("Plan my week.", "codex", false).includes("Quality bar"));
+  const seen = adaptPrompt(quizPrompt("H", { schemas: true }), "codex", true, { schemas: true, pictures: true });
+  assert.ok(seen.includes("attached as a picture") && !seen.includes("cannot see images") && !seen.includes("pdftotext") && !seen.includes(CODEX_NO_PDF));
 });

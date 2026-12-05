@@ -114,7 +114,7 @@ The updater signing key is in `~/.tauri/bloom.key` (never commit it) and in the 
   lecture, recall, deadline or to-do; kept in `D.planner` (shape at the top of `ui/js/planner-core.js`).
 - Fiches (study sheets, `D.fiches`, shape at the top of `ui/js/fiches-core.js`): a module can have
   any number, uploaded (a PDF through `files.js`) or generated. A generated fiche is written by
-  Claude Code (never Codex) in a folder of its own, `fiches/<id>/` beside the data file: the
+  Codex, or Claude Code behind it, in a folder of its own, `fiches/<id>/` beside the data file: the
   lecture PDFs are copied into `slides/KEY.pdf` (+ `KEY.txt`), Claude writes `ch*.html`,
   `front.html`, `plan.md` and `progress.json` (Read/Write/Edit/Glob, `acceptEdits`, effort high,
   up to 3 hours, resumable with "Continue"). Two phases: optional multiple-choice questions, then
@@ -182,8 +182,11 @@ The updater signing key is in `~/.tauri/bloom.key` (never commit it) and in the 
   her Jellyfin account). Pure logic in `media-core.js`, requests in `media.js`.
 - Assistants: ChatGPT first, through Codex (OpenAI's CLI, her ChatGPT account; `codex` in the code);
   Claude Code answers instead when Codex fails, while its usage limit lasts, or when it is not
-  set up. Claude goes first, with ChatGPT behind it, "With schemas" and for a PDF without text (Codex
-  cannot see pages)
-  (`ui/js/assistant-core.js`, `ask` in `assistant.js`). Generated fiches are always written by Claude.
+  set up (`ui/js/assistant-core.js`, `ask` in `assistant.js`). Codex cannot open a PDF, so what has to be seen goes to
+  it as pictures of the pages drawn with pdf.js (`ui/js/page-images.js`): "With schemas" and PDFs without
+  text (sheets labelled "PAGE n", at most 50, `sheetsOf`; kept by the shell in a temporary folder,
+  `save_sheet`), and fiches (`slides/KEY/p001.jpg`, `drawSlides`). Its prompts are the shared ones plus
+  a quality bar (`QUALITY`, `adaptPrompt` in `assistant-core.js`; `ficheForCodex` in `fiches-core.js`)
+  and it runs at high effort: without both its questions are easy.
   Texts in the Notebook, Planner and Movies say "Bloom", as either may be at work. The native shell has
   the same commands for both (`ask_*`, `*_status`, `*_install`, `*_login`, ...).

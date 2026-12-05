@@ -1,6 +1,7 @@
 // Asks the assistant on this Mac, with her own account: ChatGPT (OpenAI's `codex` CLI) or Claude Code
 // (the `claude` CLI). Only one ready → that one; both → ChatGPT, and Claude when it fails or while its
-// usage limit lasts (see assistant-core.js). What has to be seen (figures, scans) goes to Claude first. Also sets them up: status, install, sign-in. In the app the
+// usage limit lasts (see assistant-core.js). What has to be seen (figures, scans) goes to ChatGPT as
+// pictures of the pages (page-images.js). Also sets them up: status, install, sign-in. In the app the
 // native shell runs the CLIs; in the browser preview, scripts/preview.mjs answers the status and
 // the questions, and setting up is app-only.
 import { pdfBlob } from "./files.js";
@@ -9,6 +10,7 @@ import {
   NAMES, adaptPrompt, checkAnswer, isUsageLimit, limitResetsAt, mergeStatus, runnerFor, isReady, fakeStatus,
 } from "./assistant-core.js";
 import { inlinePdfText, INLINED } from "./pdftext-core.js";
+import { pdfSheets } from "./page-images.js";
 
 const tauri = window.__TAURI__;
 
@@ -41,21 +43,23 @@ async function previewJson(url, init) {
 /**
  * Runs `prompt` (already adapted) on `who`, with the PDF `pdfId` or none. Returns the final text.
  * `schemas`: the assistant gets more steps, more effort and more time (see claudeArgs() in notebook-core.js).
+ * `pictures`: the PDF's pages are sent along as pictures (ChatGPT only), made by sheetsFor() before.
  */
-async function runOn(who, pdfId, prompt, schemas) {
+async function runOn(who, pdfId, prompt, schemas, pictures) {
   if (tauri) {
-    try { return await tauri.core.invoke(who === "codex" ? "ask_codex" : "ask_claude", { pdfId, prompt, schemas }); }
+    try { return await tauri.core.invoke(who === "codex" ? "ask_codex" : "ask_claude", { pdfId, prompt, schemas, ...(who === "codex" ? { pictures } : {}) }); }
     catch (e) { throw failure(e?.message ?? e); }
   }
-  // body = the prompt (UTF-8) followed by the PDF bytes; `n` says where the prompt ends (equal to
-  // the body length: no PDF)
+  // body = the prompt (UTF-8), the PDF, then the pictures; `n` says where the prompt ends (equal to
+  // the body length: no PDF), `sheets` the size of each picture
   const head = new TextEncoder().encode(prompt);
   let body = head;
+  const sheets = pictures ? await sheetsFor(pdfId) : [];
   if (pdfId) {
-    try { body = new Blob([head, await pdfBlob(pdfId)]); }
+    try { body = new Blob([head, await pdfBlob(pdfId), ...sheets]); }
     catch { throw new Error("The PDF of this lecture is missing. Attach it again from Courses."); }
   }
-  const { res, reply } = await previewJson(`/api/ask?n=${head.length}&via=${who}${schemas ? "&schemas=1" : ""}`, {
+  const { res, reply } = await previewJson(`/api/ask?n=${head.length}&via=${who}${schemas ? "&schemas=1" : ""}${sheets.length ? `&sheets=${sheets.map(b => b.size).join(",")}` : ""}`, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream", "X-Bloom-Ask": "1" },
     body,
@@ -96,10 +100,45 @@ async function pdfText(pdfId) {
   return text;
 }
 
+/** The pictures of each PDF's pages, by id: promises. One or two at most, as they are large. */
+const sheetSets = new Map();
+
+/**
+ * The pages of the PDF `pdfId` as pictures for ChatGPT, in order; null when they cannot be made. In
+ * the app they are handed to the native shell (a temporary folder, see save_sheet), which keeps them,
+ * and only their number matters here.
+ */
+function sheetsFor(pdfId) {
+  if (sheetSets.has(pdfId)) return sheetSets.get(pdfId);
+  const made = (async () => {
+    if (tauri && await tauri.core.invoke("sheets_ready", { id: pdfId })) return [];
+    const sheets = await pdfSheets(await pdfBlob(pdfId));
+    if (!sheets || !tauri) return sheets;
+    for (const [i, blob] of sheets.entries()) {
+      await tauri.core.invoke("save_sheet", new Uint8Array(await new Response(blob).arrayBuffer()),
+        { headers: { "x-pdf-id": pdfId, "x-sheet": String(i + 1), "x-sheets": String(sheets.length) } });
+    }
+    return [];
+  })().catch(e => { console.warn(e); return null; });
+  sheetSets.set(pdfId, made);
+  const forget = () => { if (sheetSets.get(pdfId) === made) sheetSets.delete(pdfId); };
+  if (tauri) made.then(forget); // the shell has them
+  else {
+    made.then(x => { if (!x) forget(); });
+    if (sheetSets.size > 2) sheetSets.delete(sheetSets.keys().next().value);
+  }
+  return made;
+}
+
 /** The last status if it is recent, else a new one; null when it cannot be checked. */
 async function statusForRun() {
   if (last && Date.now() - lastAt < FRESH_MS) return mergeStatus(last.claude, last.codex, limitedUntil);
   return assistantStatus().catch(() => null);
+}
+
+/** A long run (a fiche) met ChatGPT's usage limit: the next requests go straight to Claude. */
+export function noteLimit(message) {
+  if (isUsageLimit(message)) limitedUntil = limitResetsAt(message, new Date());
 }
 
 async function ask(pdfId, prompt, schemas = false) {
@@ -110,11 +149,15 @@ async function ask(pdfId, prompt, schemas = false) {
   // the PDF's text goes in the prompt, so the assistant need not read the PDF first (with schemas
   // it still looks at every page, for the figures)
   if (pdfId) prompt = inlinePdfText(prompt, await pdfText(pdfId), { schemas });
-  // figures ("With schemas") and PDFs without text (scanned pages) have to be seen: Claude can, Codex
-  // in its sandbox cannot
-  if (pdfId && (schemas || !prompt.includes(INLINED)) && isReady(status?.claude)) who = "claude";
-  const run = name => runOn(name, pdfId, adaptPrompt(prompt, name, Boolean(pdfId), { schemas }), schemas)
-    .then(text => checkAnswer(text, name));
+  // figures ("With schemas") and PDFs without text (scanned pages) have to be seen: Claude opens the
+  // PDF itself, ChatGPT gets the pages as pictures. Without them (a very long PDF) Claude goes first.
+  const toSee = Boolean(pdfId && (schemas || !prompt.includes(INLINED)));
+  if (toSee && who === "codex" && isReady(status?.claude) && !await sheetsFor(pdfId)) who = "claude";
+  const run = async name => {
+    const pictures = toSee && name === "codex" && Boolean(await sheetsFor(pdfId));
+    const text = await runOn(name, pdfId, adaptPrompt(prompt, name, Boolean(pdfId), { schemas, pictures }), schemas, pictures);
+    return checkAnswer(text, name);
+  };
   try {
     return await run(who);
   } catch (e) {
