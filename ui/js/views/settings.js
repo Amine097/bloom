@@ -147,7 +147,7 @@ function assistantCard(who) {
     ? [s.email ? `<b>${esc(s.email)}</b>` : "", esc(planText(s.plan))].filter(Boolean).join(" · ")
     : s.method ? `Signed in with ${esc(s.method)}` : "";
   const limit = who === "codex" && all.limitedUntil
-    ? `<p class="muted small">Its usage limit is reached until about ${clock(all.limitedUntil)}${all.claude?.loggedIn ? "; Bloom uses Claude meanwhile" : ""}.</p>` : "";
+    ? `<p class="muted small">Its usage limit was reached. Bloom asks it again at ${clock(all.limitedUntil)}${all.claude?.loggedIn ? " and uses Claude meanwhile" : ""}; it takes over again as soon as it answers.</p>` : "";
   return card(`<span class="pill ok">${icon("check", 13)} connected</span>`,
     `<p class="muted">${copy.ready}</p>
     ${account ? `<p>${account}</p>` : ""}${limit}

@@ -1,1 +1,1 @@
-• ChatGPT can now do everything in Bloom, at the same level as Claude: harder exam-style questions with better explanations, flashcards and study guides with the key numbers, "With schemas" (it now sees the figures), scanned PDFs, and fiches. Claude still takes over whenever ChatGPT cannot answer or has reached its limit, including in the middle of a fiche.
+• ChatGPT stays Bloom's first choice. When it reaches its limit, Claude answers meanwhile, and ChatGPT is asked again every 10 minutes: as soon as it is back, it takes over again.

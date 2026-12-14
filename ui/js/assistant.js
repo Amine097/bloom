@@ -21,6 +21,15 @@ const NO_SERVER = "Could not reach the preview server. Is `npm run preview` stil
 
 /** Until when (ms) ChatGPT's usage limit lasts; Bloom goes straight to Claude meanwhile. Not saved. */
 let limitedUntil = 0;
+// ChatGPT stays first: after it hits its limit, Claude answers, but ChatGPT is asked again every
+// RETRY_MS (and as soon as its announced reset time passes) and takes over again when it answers.
+const RETRY_MS = 10 * 60 * 1000;
+let retryAt = 0;
+const gate = () => Math.min(limitedUntil, retryAt);
+function codexLimited(message) {
+  limitedUntil = limitResetsAt(message, new Date());
+  retryAt = Date.now() + RETRY_MS;
+}
 /** The last merged status and when it was taken, so a run does not check it again at once. */
 let last = null, lastAt = 0;
 const FRESH_MS = 60_000;
@@ -132,13 +141,13 @@ function sheetsFor(pdfId) {
 
 /** The last status if it is recent, else a new one; null when it cannot be checked. */
 async function statusForRun() {
-  if (last && Date.now() - lastAt < FRESH_MS) return mergeStatus(last.claude, last.codex, limitedUntil);
+  if (last && Date.now() - lastAt < FRESH_MS) return mergeStatus(last.claude, last.codex, gate());
   return assistantStatus().catch(() => null);
 }
 
 /** A long run (a fiche) met ChatGPT's usage limit: the next requests go straight to Claude. */
 export function noteLimit(message) {
-  if (isUsageLimit(message)) limitedUntil = limitResetsAt(message, new Date());
+  if (isUsageLimit(message)) codexLimited(message);
 }
 
 async function ask(pdfId, prompt, schemas = false) {
@@ -156,19 +165,21 @@ async function ask(pdfId, prompt, schemas = false) {
   const run = async name => {
     const pictures = toSee && name === "codex" && Boolean(await sheetsFor(pdfId));
     const text = await runOn(name, pdfId, adaptPrompt(prompt, name, Boolean(pdfId), { schemas, pictures }), schemas, pictures);
-    return checkAnswer(text, name);
+    const answer = checkAnswer(text, name);
+    if (name === "codex") { limitedUntil = 0; retryAt = 0; } // ChatGPT is back: it leads again
+    return answer;
   };
   try {
     return await run(who);
   } catch (e) {
     // ChatGPT's limit is reached: remember it, so the next requests go straight to Claude
     const limit = isUsageLimit(e?.message);
-    if (who === "codex" && limit) limitedUntil = limitResetsAt(e.message, new Date());
+    if (who === "codex" && limit) codexLimited(e.message);
     // whatever went wrong, the other one answers instead when it is ready (Claude also when that is
     // not known), unless it is ChatGPT and its limit is not over
     const other = who === "codex" ? "claude" : "codex";
     if (status ? !isReady(status[other]) : other === "codex") throw e;
-    if (other === "codex" && limitedUntil > Date.now()) throw e;
+    if (other === "codex" && gate() > Date.now()) throw e;
     console.warn(e);
     if (status) toast(limit ? `${NAMES[who]} has reached its limit: using ${NAMES[other]} for now` : `${NAMES[who]} could not answer: asking ${NAMES[other]}`);
     return await run(other);
@@ -216,8 +227,8 @@ export async function assistantStatus() {
     try { fake = fakeStatus(localStorage.getItem("bloom_fake_assistant")); } catch { /* storage blocked */ }
   }
   if (fake) {
-    if (fake.limited && limitedUntil <= Date.now()) limitedUntil = Date.now() + 60 * 60 * 1000;
-    if (!fake.limited && last?.fake) limitedUntil = 0;
+    if (fake.limited && limitedUntil <= Date.now()) { limitedUntil = Date.now() + 60 * 60 * 1000; retryAt = Date.now() + RETRY_MS; }
+    if (!fake.limited && last?.fake) { limitedUntil = 0; retryAt = 0; }
     last = { claude: fake.claude, codex: fake.codex, fake: true };
   } else {
     const [claude, codex] = await Promise.all([rawStatus("claude"), rawStatus("codex")]);
@@ -225,7 +236,7 @@ export async function assistantStatus() {
     last = { claude, codex };
   }
   lastAt = Date.now();
-  return mergeStatus(last.claude, last.codex, limitedUntil);
+  return mergeStatus(last.claude, last.codex, gate());
 }
 
 async function runNative(command) {
