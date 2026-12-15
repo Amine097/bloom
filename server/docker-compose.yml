@@ -1,0 +1,25 @@
+# Bloom on the web, on the home server. Deployed by server/deploy.sh; HTTPS from outside comes
+# from Tailscale Funnel (https://<server>.ts.net:10000 → 127.0.0.1:3190). Nothing else is exposed.
+services:
+  bloom-web:
+    image: node:22-alpine
+    container_name: bloom-web
+    working_dir: /app
+    command: ["node", "server/bloom-web.mjs"]
+    environment:
+      - BLOOM_WEB_DATA=/data
+      - BLOOM_WEB_HOST=0.0.0.0
+      - BLOOM_WEB_PORT=3190
+      - TZ=Europe/Zurich
+    volumes:
+      - ./app:/app:ro
+      - ./data:/data
+    ports:
+      - "127.0.0.1:3190:3190"
+    user: "1000:1000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    restart: unless-stopped

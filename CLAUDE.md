@@ -180,6 +180,18 @@ The updater signing key is in `~/.tauri/bloom.key` (never commit it) and in the 
   `D.settings.media` (absent until connected, so no migration; shape at the top of `ui/js/media-core.js`):
   addresses, username, no password, the Jellyfin token, the Jellyseerr cookie (Jellyseerr signs her in with
   her Jellyfin account). Pure logic in `media-core.js`, requests in `media.js`.
+- Exams (`views/exams.js` shown by `views/exams-app.js`, nav "Exams"; `D.prep`, v11, shape at the top of
+  `ui/js/prep-local.js`): one exam per exam date of her modules (named after the matching "Exam" deadline),
+  its courses her lectures, with days left, a grey/red/yellow/green dot per lecture (mastery), readiness,
+  today's priorities, and three practice modes (Smart training, Full preparation split like the exam,
+  Custom), each answer corrected and explained with its source slide, then a summary. "Make questions"
+  (per lecture, per module, or the whole exam) has her assistants write about 14 exam-style questions from
+  the lecture PDF's text: ChatGPT writes (Claude when it cannot), the other one checks each against the
+  slides, in a background queue one lecture at a time (`prep-local.js`). One shared prompt, schema and
+  checks for both (`ui/js/prep-core.js`), mastery and session logic in `ui/js/prep-mastery.js`. Her
+  answers are `D.prep.progress`. `D.prep.split` is the questions per module in the exam (set by the
+  migration for the 21 December exam, by ECTS). A web version for the phone exists (`ui/prep.html`,
+  `server/`, `server/README.md`) but is not used for now.
 - Assistants: ChatGPT first, through Codex (OpenAI's CLI, her ChatGPT account; `codex` in the code);
   Claude Code answers instead when Codex fails, while its usage limit lasts, or when it is not
   set up (`ui/js/assistant-core.js`, `ask` in `assistant.js`). Codex cannot open a PDF, so what has to be seen goes to

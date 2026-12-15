@@ -1,4 +1,5 @@
 // The one data object, where it is stored, and the questions every view asks of it.
+import { migratePrepData } from "./prep-mastery.js";
 import { today, weekOf, addDays } from "./dates.js";
 import { nextRecall, stateOf } from "./recall.js";
 import { seedData } from "./seed.js";
@@ -68,14 +69,18 @@ function migrate(data) {
   // v10: a slide can carry several notes: D.slideNotes[src][page] is a list, [{ text, at }, …]. The
   // note a slide already had becomes the first of its list.
   migrateNotes(data.slideNotes);
-  data.version = 10;
+  // v11: D.prep holds the Exams page: the questions her assistants wrote for her lectures, what each
+  // lecture's concepts are, how each exam splits between modules, and her answers (shape at the top of
+  // ui/js/prep-local.js). The 21 December exam gets its split (by ECTS) for the modules it covers.
+  migratePrepData(data);
+  data.version = 11;
   return data;
 }
 
 /** Loads the data. A file that exists but cannot be read is an error: it is never overwritten. */
 export async function load() {
   const text = await read();
-  D = text ? migrate(JSON.parse(text)) : seedData();
+  D = text ? migrate(JSON.parse(text)) : migratePrepData(seedData());
   if (!text) await save();
 }
 

@@ -1,0 +1,156 @@
+/* Exams (views/exams.js): the web page on a phone first, and the same view inside the desktop app. */
+
+/* ---- the web page */
+body.pweb { overflow: auto; background:
+  radial-gradient(1200px 600px at 10% -10%, var(--sky3), transparent 60%),
+  radial-gradient(900px 500px at 110% 0%, var(--sky1), transparent 55%), var(--bg); min-height: 100%; }
+body.pweb #main { padding: 0; overflow: visible; height: auto; }
+.pwrap { max-width: 760px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 14px calc(110px + env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+.pfoot { display: flex; align-items: center; gap: 8px; justify-content: center; color: var(--muted); font-size: 13px; padding: 10px 0; }
+.plogo { width: 22px; height: 22px; display: inline-block; filter: drop-shadow(0 1px 2px rgba(200, 60, 110, .35)); }
+.plogo svg { width: 100%; height: 100%; }
+.plogo svg ellipse { fill: var(--accent); }
+.plogo.big { width: 64px; height: 64px; }
+.plogo.spin { animation: pspin 2.4s linear infinite; }
+@keyframes pspin { to { transform: rotate(360deg); } }
+.pload { min-height: 70vh; display: grid; place-items: center; }
+.plogin { max-width: 360px; margin: 12vh auto 0; padding: 28px 22px; display: grid; gap: 14px; justify-items: center; text-align: center; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
+.plogin .field { width: 100%; text-align: left; }
+.plogin .btn { width: 100%; }
+.perr { color: var(--late); font-weight: 600; }
+
+/* ---- shared parts */
+.phead { display: flex; align-items: center; gap: 12px; padding: 6px 4px 0; }
+.phead > div { flex: 1; min-width: 0; }
+.phead h1 { font-size: 26px; line-height: 1.15; overflow-wrap: anywhere; }
+.phead .back svg { transform: rotate(180deg); }
+.pcard { padding-bottom: 6px; }
+.pcard .card-b { padding-top: 18px; }
+.pcard .card-h + .card-b { padding-top: 0; }
+.pnote { padding: 0 20px 10px; }
+.btn.big { padding: 13px 20px; font-size: 16px; border-radius: 14px; min-height: 48px; }
+.pdot { width: 12px; height: 12px; border-radius: 50%; flex: none; display: inline-block; background: #c9c1c6; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .06); }
+.pdot.red { background: #e5484d; }
+.pdot.yellow { background: #f1b429; }
+.pdot.green { background: #35b57e; }
+[data-theme="dark"] .pdot.none { background: #6d5d68; }
+.plegend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 0 6px; font-size: 12.5px; color: var(--muted); }
+.plegend span { display: inline-flex; align-items: center; gap: 6px; }
+.prow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--surface-2); width: 100%; }
+.prow-main { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; }
+.prow-main b { overflow-wrap: anywhere; }
+.prow-main small { font-size: 12.5px; }
+
+/* exam card */
+.pexam { overflow: hidden; }
+.pexam-h { display: flex; align-items: center; gap: 14px; width: 100%; padding: 18px 20px 14px; }
+.pexam-days { width: 62px; height: 62px; border-radius: 18px; background: var(--accent-soft); color: var(--accent-ink); display: grid; place-content: center; text-align: center; line-height: 1; flex: none; }
+.pexam-days b { font-size: 24px; }
+.pexam-days small { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.pexam-days.soon { background: var(--accent); color: #fff; }
+.pexam-name { font-size: 17px; }
+.pbar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; margin: 4px 20px 0; background: #e9e1e6; gap: 2px; }
+[data-theme="dark"] .pbar { background: #3b2a36; }
+.pbar span.green { background: #35b57e; } .pbar span.yellow { background: #f1b429; } .pbar span.red { background: #e5484d; } .pbar span.none { background: #c9c1c6; }
+[data-theme="dark"] .pbar span.none { background: #6d5d68; }
+.pstats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 14px 20px 10px; }
+.pstats div { display: grid; gap: 2px; text-align: center; }
+.pstats b { font-size: 22px; letter-spacing: -.01em; }
+.pstats b small { font-size: 13px; color: var(--muted); }
+.pstats span { font-size: 12px; color: var(--muted); }
+.ptoday { padding: 4px 20px 8px; display: grid; gap: 8px; }
+.ptoday h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ptodo { display: flex; gap: 10px; align-items: flex-start; }
+.ptodo .pdot { margin-top: 4px; }
+.ptodo span { display: grid; gap: 1px; min-width: 0; }
+.ptodo small { font-size: 12.5px; }
+.pactions { display: flex; gap: 10px; padding: 8px 20px 16px; flex-wrap: wrap; }
+.pactions .btn.primary { flex: 1; }
+
+/* exam page */
+.pmodes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 6px 20px 16px; }
+.pmode { display: grid; gap: 4px; padding: 14px; border-radius: 18px; background: var(--surface-2); border: 1px solid var(--line); color: var(--ink); align-content: start; }
+.pmode svg { color: var(--accent); }
+.pmode small { color: var(--muted); font-size: 12.5px; line-height: 1.3; }
+.pmode:first-child { background: var(--accent-soft); border-color: var(--accent); }
+.pmode:active { transform: scale(.98); }
+.psubj { padding-bottom: 0; }
+.psubj-h { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 18px; }
+.pmini { display: flex; gap: 4px; }
+.pmini i { font-style: normal; font-size: 11.5px; font-weight: 800; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; display: grid; place-items: center; color: #fff; }
+.pmini i.green { background: #35b57e; } .pmini i.yellow { background: #f1b429; color: #4a3500; } .pmini i.red { background: #e5484d; } .pmini i.none { background: #c9c1c6; color: #4a3d45; }
+.pcourses { display: grid; gap: 6px; padding: 0 12px 14px; }
+.pcourse { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); }
+.pprio { color: var(--accent-ink); font-weight: 700; }
+.pcheck { cursor: pointer; }
+.pcheck input { width: 20px; height: 20px; flex: none; }
+
+/* bottom bar for the main action (thumb reach) */
+.psticky { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); margin: 0 -14px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-top: 1px solid var(--line); }
+.psticky .btn.big { flex: 1; max-width: 340px; margin-left: auto; }
+.pchoices { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pchoices .chip { min-height: 38px; }
+
+/* quiz */
+.pquiz-h { gap: 10px; }
+.pprogress { flex: 1; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.pprogress span { display: block; height: 100%; background: var(--accent); border-radius: 99px; transition: width .25s; }
+.pq { padding: 18px 16px 16px; display: grid; gap: 14px; }
+.pq-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.pq-meta .pill { white-space: normal; }
+.pq-stem { font-size: 17px; font-weight: 600; line-height: 1.45; }
+.popts { display: grid; gap: 8px; }
+.popt { display: flex; gap: 12px; align-items: flex-start; padding: 13px 14px; border-radius: 16px; background: var(--surface-2); border: 1.5px solid transparent; font-size: 15.5px; line-height: 1.4; min-height: 52px; color: var(--ink); }
+.popt:not(:disabled):hover { border-color: var(--accent); }
+.popt:not(:disabled):active { transform: scale(.99); }
+.popt:disabled { cursor: default; }
+.popt.right { border-color: #35b57e; background: color-mix(in srgb, #35b57e 14%, var(--surface)); }
+.popt.wrong { border-color: #e5484d; background: color-mix(in srgb, #e5484d 12%, var(--surface)); }
+.pletter { flex: none; width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; font-weight: 800; font-size: 13px; background: var(--surface); color: var(--accent-ink); box-shadow: inset 0 0 0 1px var(--line); margin-right: 2px; }
+.pstmts { display: grid; gap: 10px; }
+.pstmt { padding: 12px 14px; border-radius: 16px; background: var(--surface-2); border: 1.5px solid transparent; display: grid; gap: 10px; }
+.pstmt p { display: flex; gap: 10px; align-items: flex-start; font-size: 15.5px; line-height: 1.4; }
+.pstmt.right { border-color: #35b57e; }
+.pstmt.wrong { border-color: #e5484d; }
+.ptf { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ptf-b { text-align: center; padding: 10px; border-radius: 12px; background: var(--surface); border: 1.5px solid var(--line); font-weight: 700; min-height: 44px; }
+.ptf-b.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ptf-b.truth { box-shadow: 0 0 0 2px #35b57e inset; }
+.ptf-b:disabled { cursor: default; }
+.pwhy { color: var(--ink); opacity: .9; }
+.pcorr { padding: 14px; border-radius: 16px; display: grid; gap: 8px; line-height: 1.45; }
+.pcorr.ok { background: color-mix(in srgb, #35b57e 12%, var(--surface)); }
+.pcorr.no { background: color-mix(in srgb, #f1b429 16%, var(--surface)); }
+.pcorr .small { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.pflag { font-weight: 600; }
+.pconfirm .card-b { padding-top: 16px; }
+
+/* summary */
+.pscore { display: grid; justify-items: center; gap: 2px; padding: 6px 0 4px; }
+.pscore b { font-size: 46px; color: var(--accent-ink); letter-spacing: -.02em; }
+.pscore span { color: var(--muted); }
+.pchanges { display: grid; gap: 6px; }
+.parrow { color: var(--muted); }
+.plist { margin: 0; padding-left: 20px; display: grid; gap: 3px; }
+.plist.warn li::marker { color: var(--warn); }
+.pastx { padding: 0 6px; }
+
+/* phones */
+@media (max-width: 600px) {
+  .phead h1 { font-size: 22px; }
+  .pmodes { grid-template-columns: 1fr; }
+  .pmode { grid-template-columns: auto 1fr; column-gap: 12px; align-items: center; }
+  .pmode svg { grid-row: span 2; }
+  .pstats b { font-size: 19px; }
+  .pexam-h { padding: 16px 16px 12px; }
+  .pbar, .pstats, .ptoday, .pactions { margin-left: 0; margin-right: 0; padding-left: 16px; padding-right: 16px; }
+  .pbar { margin: 4px 16px 0; padding: 0; }
+  .pq { padding: 16px 12px 14px; }
+  .pq-stem { font-size: 16.5px; }
+  .psticky .btn.big { max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) { .plogo.spin { animation: none; } .pprogress span { transition: none; } }
+
+/* inside the desktop app */
+#main[data-view="exams"] .pwrap { padding-bottom: 40px; }

@@ -131,7 +131,7 @@ export function seedData() {
   });
 
   return {
-    version: 10,
+    version: 11,
     settings: { name: "", semesterStart: "2026-09-14", recall1: 7, recall2: 14, maxRecallsPerDay: 4, theme: "auto", background: "alternate", welcomed: false },
     modules,
     items,

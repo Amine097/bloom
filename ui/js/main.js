@@ -12,6 +12,7 @@ import * as planner from "./views/planner.js";
 import * as fiches from "./views/fiches.js";
 import * as progress from "./views/progress.js";
 import * as media from "./views/media.js";
+import * as exams from "./views/exams-app.js";
 import { mountScene } from "./scene.js";
 import { backgroundAt, msToNextBlock } from "./background.js";
 
@@ -23,6 +24,7 @@ const VIEWS = {
   planner: { label: "Planner", icon: "spark", mod: planner },
   notebook: { label: "Notebook", icon: "note", mod: notebook },
   fiches: { label: "Fiches", icon: "file", mod: fiches },
+  exams: { label: "Exams", icon: "flag", mod: exams },
   progress: { label: "Progress", icon: "chart", mod: progress },
   media: { label: "Movies", icon: "film", mod: media },
   settings: { label: "Settings", icon: "gear", mod: settings },
@@ -68,7 +70,7 @@ function renderNav() {
   const alerts = counts.todo + counts.deadlines + counts.courses;
   $("#nav").innerHTML = `
     <div class="brand"><span class="logo">${FLOWER}</span><b>Bloom</b></div>
-    <div class="nav-list">${["dashboard", "todo", "deadlines", "courses", "planner", "notebook", "fiches", "progress", "media", "settings"].map(item).join("")}</div>
+    <div class="nav-list">${["dashboard", "todo", "deadlines", "courses", "planner", "notebook", "fiches", "exams", "progress", "media", "settings"].map(item).join("")}</div>
     <span class="grow"></span>
     <div class="profile">
       <div class="avatar">${esc(name[0].toUpperCase())}${alerts ? `<span class="count" title="Things waiting today">${alerts}</span>` : ""}</div>

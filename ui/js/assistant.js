@@ -265,3 +265,26 @@ export const setup = {
     terminal: () => runNative("codex_login_terminal"),
   },
 };
+
+// ---- for the Exams page (prep-local.js): one given assistant, no relay, and a lecture's text
+
+/** The text of a lecture's PDF, page by page ("--- Page n ---"), or "" when it cannot be had. */
+export const lectureText = pdfId => pdfText(pdfId);
+
+/** Which assistants are ready, and which one goes first (ChatGPT when it can). */
+export async function readyAssistants() {
+  const s = await statusForRun();
+  return { first: runnerFor(s), claude: isReady(s?.claude), codex: isReady(s?.codex) && gate() <= Date.now() };
+}
+
+/** Runs `who` ("codex" or "claude") on a prompt that already holds everything it needs. */
+export async function askWith(who, prompt) {
+  try {
+    const text = checkAnswer(await runOn(who, null, adaptPrompt(prompt, who, false), false, false), who);
+    if (who === "codex") { limitedUntil = 0; retryAt = 0; }
+    return text;
+  } catch (e) {
+    if (who === "codex" && isUsageLimit(e?.message)) codexLimited(e.message);
+    throw e;
+  }
+}
